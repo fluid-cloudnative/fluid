@@ -213,3 +213,16 @@ securityContext:
 - name: tmp
   emptyDir: {}
 {{- end -}}
+
+{{/*
+Return a cluster-scoped RBAC name. Empty prefix preserves the chart's
+historical names; setting a prefix opts into per-release names.
+*/}}
+{{- define "fluid.clusterRBACName" -}}
+{{- $prefix := default "" .root.Values.rbac.clusterScopedNamePrefix -}}
+{{- if $prefix -}}
+{{- printf "%s-%s" $prefix .name | trunc 253 | trimSuffix "-" -}}
+{{- else -}}
+{{- .name -}}
+{{- end -}}
+{{- end -}}
