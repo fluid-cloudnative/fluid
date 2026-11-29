@@ -26,7 +26,7 @@ data:
 {{- if kindIs "map" $valuesPlugins }}
 {{- if hasKey $valuesPlugins "clientless" }}
 {{- $clientless = get $valuesPlugins "clientless" }}
-{{- if and (ne $clientless nil) (not (kindIs "map" $clientless)) }}
+{{- if not (or (kindIs "invalid" $clientless) (kindIs "map" $clientless)) }}
 {{- fail (printf "webhook.pluginsProfile.plugins.clientless must be a map or null, got %s" (kindOf $clientless)) }}
 {{- end }}
 {{- else }}
