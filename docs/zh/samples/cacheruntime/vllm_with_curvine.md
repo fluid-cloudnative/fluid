@@ -13,6 +13,7 @@
 2. 集群中至少有一个带 NVIDIA GPU 的节点，并已安装 [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin)，节点上报了 `nvidia.com/gpu` 资源。
 3. 有一个可用的 MinIO 或 S3 兼容的对象存储服务。
 4. 本地可以执行 `kubectl`（1.23 及以上，需要 `kubectl wait --for=jsonpath`）和 `curl`（7.75.0 及以上，需要 `--aws-sigv4`）。
+5. 本地可以执行 GNU coreutils 中的 `timeout` 和 `sha256sum`。大多数 Linux 发行版自带；macOS 上请执行 `brew install coreutils`，并把 `$(brew --prefix)/opt/coreutils/libexec/gnubin` 加入 `PATH`，因为 Homebrew 默认把它们安装为 `gtimeout` 和 `gsha256sum`。
 
 本示例使用镜像 `vllm/vllm-openai:v0.33.0` 和 `curvine/curvine:v0.3.6-alpha` 验证。所有资源都创建在 `default` 命名空间，文中的命令也假定当前命名空间是 `default`。
 

@@ -13,6 +13,7 @@ Inference services usually keep model weights in object storage. Every replica h
 2. The cluster has at least one node with an NVIDIA GPU, and the [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin) is installed so that the node reports the `nvidia.com/gpu` resource.
 3. A MinIO or S3-compatible object storage service is available.
 4. `kubectl` (1.23 or later, for `kubectl wait --for=jsonpath`) and `curl` (7.75.0 or later, for `--aws-sigv4`) are available locally.
+5. The GNU coreutils `timeout` and `sha256sum` are available locally. Most Linux distributions ship them; on macOS, run `brew install coreutils` and add `$(brew --prefix)/opt/coreutils/libexec/gnubin` to `PATH`, because Homebrew installs them as `gtimeout` and `gsha256sum` by default.
 
 This example was verified with the images `vllm/vllm-openai:v0.33.0` and `curvine/curvine:v0.3.6-alpha`. All resources are created in the `default` namespace, and the commands assume that `default` is the current namespace.
 
