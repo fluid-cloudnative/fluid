@@ -112,7 +112,7 @@ spec:
 | annotations | `file-prefetcher.fluid.io/file-list` | 默认值为当前Pod中挂载的所有Fluid PVC下的所有文件。等同于`pvc://<pvc1>/**;pvc://<pvc2>/**;pvc://<pvc3>/**` | 指定待预读的文件列表，为可选参数。支持多个列表项，各个列表项之间可通过分号（;）分隔。每个列表项格式必须为pvc://<pvc_name>/<glob_path>，其中<pvc_name>必须是Pod挂载的Fluid Dataset对应的PVC，<glob_path>为支持glob语法的字符串。例如：`pvc://zookeeper/*.tar.gz`表示预取`zookeeper` PVC下所有以.tar.gz结尾的文件 |
 | annotations| `file-prefetcher.fluid.io/async-prefetch` | `false` | 指定文件预取Sidecar容器的启动是否阻塞后续应用容器的启动，为可选参数。配置为`true`后，无法保证应用容器启动时所有文件都预取成功。 |
 | annotations| `file-prefetcher.fluid.io/prefetch-timeout-seconds` | `120` | 仅在async-prefetch=false时生效。指定主容器等待预取完成的最长等待时间。 |
-| annotations| `file-prefetcher.fluid.io/extra-envs` | `<none>` | 指定为文件预取Sidecar容器添加的额外环境变量，为可选参数。格式为`ENV1=value1 ENV2=value2` |
+| annotations| `file-prefetcher.fluid.io/extra-envs` | `<none>` | 指定为文件预取Sidecar容器添加的额外环境变量，为可选参数。多个键值对用空格分隔，如 `ENV1=value1 ENV2=value2`。每个键值对的首个等号后是变量值，变量值可以包含等号或为空。 |
 | annotations| `file-prefetcher.fluid.io/image` | fluid内置的预取镜像 | 指定文件预取Sidecar容器使用的镜像，为可选参数。 |
 
 

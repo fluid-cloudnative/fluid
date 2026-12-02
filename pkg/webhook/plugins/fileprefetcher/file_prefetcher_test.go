@@ -177,16 +177,19 @@ var _ = Describe("buildFilePrefetcherConfig", func() {
 	Context("when the extra envs annotation has an invalid format", func() {
 		BeforeEach(func() {
 			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"
-			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = "KEY1=VALUE1 KEY2"
 			pod.Annotations[AnnotationFilePrefetcherFileList] = "pvc://mypvc/path/to/myfolder/*.pkl"
 			pod.Annotations[AnnotationFilePrefetcherAsync] = "true"
 			pod.Annotations[AnnotationFilePrefetcherTimeoutSeconds] = "30"
 		})
 
-		It("should return an error", func() {
+		DescribeTable("rejects malformed environment entries", func(annotation string) {
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = annotation
 			_, err := prefetcher.buildFilePrefetcherConfig(pod, runtimeInfos)
 			Expect(err).To(HaveOccurred())
-		})
+		},
+			Entry("without an equals sign", "KEY1=VALUE1 KEY2"),
+			Entry("without a key", "=VALUE"),
+		)
 	})
 
 	Context("when the async prefetch annotation has an invalid value", func() {
@@ -348,6 +351,21 @@ var _ = Describe("Mutate", func() {
 			Expect(pod.Annotations[AnnotationFilePrefetcherInjectDone]).To(Equal(common.True))
 			Expect(pod.Spec.Volumes).To(HaveLen(2))
 		})
+
+		DescribeTable("injects extra environment variables", func(annotation string, expected corev1.EnvVar) {
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = annotation
+
+			shouldStop, err := prefetcher.Mutate(pod, runtimeInfos)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(shouldStop).To(BeFalse())
+			Expect(pod.Spec.Containers).To(HaveLen(3))
+			Expect(pod.Spec.Containers[1].Name).To(Equal(filePrefetcherContainerName))
+			Expect(pod.Spec.Containers[1].Env).To(ContainElement(expected))
+		},
+			Entry("with a URL query", "PREFETCH_URL=https://example.org/?model=weights&format=bin", corev1.EnvVar{Name: "PREFETCH_URL", Value: "https://example.org/?model=weights&format=bin"}),
+			Entry("with a padded base64 value", "PREFETCH_OPTIONS=YT1iYw==", corev1.EnvVar{Name: "PREFETCH_OPTIONS", Value: "YT1iYw=="}),
+			Entry("with extra spaces and an empty final value", "  PREFETCH_OPTION=old  PREFETCH_OPTION= ", corev1.EnvVar{Name: "PREFETCH_OPTION"}),
+		)
 	})
 
 	Context("when successfully injecting with async prefetch", func() {
