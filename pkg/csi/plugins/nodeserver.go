@@ -217,9 +217,22 @@ func (ns *nodeServer) NodePublishVolume(ctx context.Context, req *csi.NodePublis
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
 		return nil, status.Error(codes.Internal, err.Error())
-	} else {
-		glog.V(3).Infof("NodePublishVolume: succeed in binding %s to %s", mountPath, targetPath)
 	}
+	glog.V(3).Infof("NodePublishVolume: succeed in binding %s to %s", mountPath, targetPath)
+
+	// A bind from an rshared FUSE root inherits "shared" propagation. Keep the
+	// FUSE root shared for peer visibility, but make the pod target rslave so
+	// kubelet subPath bind-mounts do not fan out onto sibling Fluid mounts.
+	rslaveCmd, err := cmdguard.Command("mount", "--make-rslave", targetPath)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	glog.V(3).Infof("NodePublishVolume: exec command %v", rslaveCmd)
+	if out, err := rslaveCmd.CombinedOutput(); err != nil {
+		glog.Errorf("NodePublishVolume: make-rslave failed on %s: %v, output: %s", targetPath, err, string(out))
+		return nil, status.Errorf(codes.Internal, "failed to make-rslave %s: %v", targetPath, err)
+	}
+	glog.V(3).Infof("NodePublishVolume: succeed in make-rslave %s", targetPath)
 
 	return &csi.NodePublishVolumeResponse{}, nil
 }
