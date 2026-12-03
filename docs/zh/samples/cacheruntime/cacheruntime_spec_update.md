@@ -179,7 +179,7 @@ Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" 
 - 要修改这类字段，需要删除 CacheRuntime 后重新创建
 - 只比较 `spec`。对 `metadata` 和 `status` 的写入（例如控制器自己更新 finalizer 和 condition）不会被拒绝；`kubectl scale` 走 scale 子资源，也不会被检查
 - 该检查由 Fluid webhook 完成（`webhook.enabled`，默认开启）。关闭 webhook 后，这类更新会被接受并静默忽略。`webhook.cacheRuntimeValidation.failurePolicy`（默认 `Fail`）决定 webhook 不可达时 CacheRuntime 的更新是被拒绝还是不经检查放行
-- ⚠️ 设为 `Fail` 时，webhook 不可达期间所有 CacheRuntime 更新都会被拒绝，包括控制器自己的更新：控制器无法移除 finalizer，删除 CacheRuntime 或其 Dataset 会一直等到 webhook 恢复。首次安装此 webhook 的 `helm upgrade` 过程中也是如此：新的 webhook Pod 就绪前，旧 Pod 会返回 404，caBundle 也尚未写入。如果无法接受，可将 `failurePolicy` 设为 `Ignore`，代价是 webhook 不可达期间更新不经检查直接放行
+- ⚠️ 设为 `Fail` 时，webhook 不可达期间所有 CacheRuntime 更新都会被拒绝，包括控制器自己的更新：控制器无法移除 finalizer，被删除的 CacheRuntime 会一直处于 `Terminating`，其组件的清理也随之延后，直到 webhook 恢复。首次安装此 webhook 的 `helm upgrade` 过程中也是如此：新的 webhook Pod 就绪前，旧 Pod 会返回 404，caBundle 也尚未写入。如果无法接受，可将 `failurePolicy` 设为 `Ignore`，代价是 webhook 不可达期间更新不经检查直接放行
 - ⚠️ **升级**：请升级整个 chart，不要只替换 webhook 镜像。webhook 需要 ValidatingWebhookConfiguration `fluid-cacheruntime-validating-webhook`，以及对它 get、patch、list、watch 的 RBAC 权限，两者都由 chart 提供。缺少该权限时 webhook 无法启动，它同时负责的 Pod 注入也会随之停止
 
 ---

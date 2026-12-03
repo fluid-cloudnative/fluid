@@ -83,6 +83,9 @@ var descendInto = map[reflect.Type]bool{
 	reflect.TypeOf(datav1alpha1.CacheRuntimeWorkerSpec{}):     true,
 	reflect.TypeOf(datav1alpha1.CacheRuntimeClientSpec{}):     true,
 	reflect.TypeOf(datav1alpha1.RuntimeComponentCommonSpec{}): true,
+	// image and imageTag of the master and worker are synced, so a rejection
+	// must name the sub-field, such as imagePullPolicy, that is not.
+	reflect.TypeOf(datav1alpha1.VersionSpec{}): true,
 }
 
 // diffFields reports every field of the structs oldValue and newValue that

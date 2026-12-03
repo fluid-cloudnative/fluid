@@ -30,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 )
@@ -172,8 +173,8 @@ var _ = Describe("ValidateSpecUpdate", func() {
 		Entry("master nodeSelector", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.NodeSelector = nil }), "spec.master.nodeSelector"),
 		Entry("master tolerations", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.Tolerations = nil }), "spec.master.tolerations"),
 		// The controller syncs image and imageTag but not imagePullPolicy.
-		Entry("master imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.master.runtimeVersion"),
-		Entry("worker imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Worker.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.worker.runtimeVersion"),
+		Entry("master imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.master.runtimeVersion.imagePullPolicy"),
+		Entry("worker imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Worker.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.worker.runtimeVersion.imagePullPolicy"),
 
 		Entry("worker tieredStore quota", mutate(func(s *datav1alpha1.CacheRuntimeSpec) {
 			s.Worker.TieredStore.Levels[0].ProcessMemory.Quota = resource.MustParse("4Gi")
@@ -191,7 +192,7 @@ var _ = Describe("ValidateSpecUpdate", func() {
 		Entry("worker env", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Worker.Env = nil }), "spec.worker.env"),
 
 		Entry("client disabled", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Client.Disabled = true }), "spec.client.disabled"),
-		Entry("client runtimeVersion", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Client.RuntimeVersion.ImageTag = "v2" }), "spec.client.runtimeVersion"),
+		Entry("client runtimeVersion", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Client.RuntimeVersion.ImageTag = "v2" }), "spec.client.runtimeVersion.imageTag"),
 		Entry("client resources", mutate(func(s *datav1alpha1.CacheRuntimeSpec) {
 			s.Client.Resources.Limits[corev1.ResourceMemory] = resource.MustParse("4Gi")
 		}), "spec.client.resources"),
@@ -212,6 +213,13 @@ var _ = Describe("ValidateSpecUpdate", func() {
 
 		errs := ValidateSpecUpdate(&oldSpec, &newSpec)
 		Expect(paths(errs)).To(ConsistOf("spec.worker.tieredStore", "spec.client.options", "spec.options"))
+	})
+
+	It("names only imagePullPolicy when it changes along with imageTag", func() {
+		oldSpec, newSpec := baseSpec(), baseSpec()
+		newSpec.Worker.RuntimeVersion.ImageTag = "v2"
+		newSpec.Worker.RuntimeVersion.ImagePullPolicy = "Always"
+		Expect(paths(ValidateSpecUpdate(&oldSpec, &newSpec))).To(Equal([]string{"spec.worker.runtimeVersion.imagePullPolicy"}))
 	})
 
 	// Normalizing the default must not open cleanPolicy itself to updates.
@@ -241,10 +249,14 @@ var _ = Describe("ValidateSpecUpdate against a real API server", Ordered, func()
 		testEnv := &envtest.Environment{
 			CRDDirectoryPaths:     []string{filepath.Join("..", "..", "..", "..", "..", "config", "crd", "bases")},
 			ErrorIfCRDPathMissing: true,
+			// Never install CRDs into the cluster USE_EXISTING_CLUSTER points at.
+			UseExistingCluster: ptr.To(false),
 		}
+		// Registered before Start, which can fail after it has started etcd
+		// and kube-apiserver.
+		DeferCleanup(testEnv.Stop)
 		cfg, err := testEnv.Start()
 		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(testEnv.Stop)
 
 		scheme := runtime.NewScheme()
 		Expect(datav1alpha1.AddToScheme(scheme)).To(Succeed())
