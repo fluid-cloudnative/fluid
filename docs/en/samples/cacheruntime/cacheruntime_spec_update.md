@@ -5,7 +5,7 @@
 This document describes which `spec` fields of the CacheRuntime's Master and Worker components (backed by **AdvancedStatefulSet**) can be updated in-place.
 
 The current version supports in-place updates for the following three fields:
-- **Container image** (`runtimeVersion`)
+- **Container image** (`runtimeVersion.image` and `runtimeVersion.imageTag`)
 - **Resource limits** (`resources`)
 - **Replica count** (`replicas`)
 
@@ -17,12 +17,12 @@ An update that changes any other field **is rejected by the Fluid webhook** (see
 
 | Component | Workload Type | Field Update Support |
 |-----------|---------------|---------------------|
-| **Master** | AdvancedStatefulSet | ✅ Supports `runtimeVersion`, `resources` and `replicas` |
-| **Worker** | AdvancedStatefulSet | ✅ Supports `runtimeVersion`, `resources` and `replicas` |
+| **Master** | AdvancedStatefulSet | ✅ Supports `runtimeVersion.image`, `runtimeVersion.imageTag`, `resources` and `replicas` |
+| **Worker** | AdvancedStatefulSet | ✅ Supports `runtimeVersion.image`, `runtimeVersion.imageTag`, `resources` and `replicas` |
 | **Client** | DaemonSet | ❌ Not supported (an update to any client field is rejected) |
 
 **Notes**:
-- Modifying `runtimeVersion`, `resources` and `replicas` on Master and Worker components automatically propagates to the underlying AdvancedStatefulSet.
+- Modifying `runtimeVersion.image`, `runtimeVersion.imageTag`, `resources` and `replicas` on Master and Worker components automatically propagates to the underlying AdvancedStatefulSet.
 - The Client component uses a DaemonSet and does not support dynamic updates.
 
 ---
@@ -36,6 +36,8 @@ An update that changes any other field **is rejected by the Fluid webhook** (see
 **Supported sub-fields**:
 - `image`: Image name
 - `imageTag`: Image tag
+
+`imagePullPolicy` is not synced to the running component, so the webhook rejects a change to it.
 
 **Example**:
 ```yaml
@@ -158,13 +160,15 @@ The Fluid webhook therefore rejects such an update at admission time, naming eve
 
 ```bash
 $ kubectl patch cacheruntime demo --type merge -p '{"spec":{"worker":{"tieredStore":{"levels":[{"processMemory":{"quota":"4Gi"}}]}}}}'
-Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" denied the request: only master/worker replicas, runtimeVersion and resources can be updated in place: spec.worker.tieredStore: Forbidden: field is immutable
+Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" denied the request: only master/worker replicas, resources, runtimeVersion.image and runtimeVersion.imageTag can be updated in place: spec.worker.tieredStore: Forbidden: field is immutable
 ```
 
 **Notes**:
 - To change such a field, delete the CacheRuntime and create it again.
 - Only `spec` is compared. Writes to `metadata` and `status`, such as the controller's own finalizer and condition updates, are never rejected, and `kubectl scale` writes through the scale subresource, which is not checked.
 - The check is done by the Fluid webhook (`webhook.enabled`, on by default). With the webhook disabled, the update is accepted and silently ignored. `webhook.cacheRuntimeValidation.failurePolicy` (default `Fail`) decides whether a CacheRuntime update is rejected or let through unchecked while the webhook is unreachable.
+- ⚠️ With `Fail`, every CacheRuntime update is rejected while the webhook is unreachable, including the controller's own: it cannot remove its finalizer, so deleting a CacheRuntime or its Dataset waits until the webhook is back. This includes the window of a `helm upgrade` that first installs this webhook: until the new webhook Pod is ready, the old one answers with 404 and the caBundle is not yet set. If that is not acceptable, set `failurePolicy` to `Ignore`; updates are then let through unchecked while the webhook is unreachable.
+- ⚠️ **Upgrading**: upgrade the whole chart, not only the webhook image. The webhook needs the ValidatingWebhookConfiguration `fluid-cacheruntime-validating-webhook` and the RBAC rule to get, patch, list and watch it, and both come with the chart. Without the rule the webhook cannot start, and the Pod mutation it also serves stops with it.
 
 ---
 
@@ -172,12 +176,12 @@ Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" 
 
 | Field | Supported | Update Method |
 |-------|-----------|---------------|
-| `runtimeVersion` | ✅ Yes | Automatically synced to AdvancedStatefulSet |
+| `runtimeVersion.image`, `runtimeVersion.imageTag` | ✅ Yes | Automatically synced to AdvancedStatefulSet |
 | `resources` | ✅ Yes | Automatically synced to AdvancedStatefulSet (requires K8s >= 1.27) |
 | `replicas` | ✅ Yes | Automatically synced to AdvancedStatefulSet (scaling in discards that Worker's cache) |
 | All other fields | ❌ No | Rejected by the webhook; delete and recreate the CacheRuntime |
 
 **Key Takeaways**:
-1. The current version supports dynamic updates for `runtimeVersion`, `resources` and `replicas`.
+1. The current version supports dynamic updates for `runtimeVersion.image`, `runtimeVersion.imageTag`, `resources` and `replicas`.
 2. In cgroupv1 environments, `runtimeVersion` and `resources` must be updated separately (step-by-step); `replicas` is not subject to this limitation.
 3. An update to any other field is rejected by the webhook; delete and recreate the CacheRuntime to change it.

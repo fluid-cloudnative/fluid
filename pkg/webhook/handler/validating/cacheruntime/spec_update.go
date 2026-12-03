@@ -18,7 +18,11 @@ limitations under the License.
 package cacheruntime
 
 import (
+	"reflect"
+	"strings"
+
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apivalidation "k8s.io/apimachinery/pkg/api/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -27,76 +31,101 @@ import (
 // UpdatableFieldsHint names the spec fields that are synced to the running
 // components in place. It is appended to every rejection so the user learns
 // the rule, not only the field that broke it.
-const UpdatableFieldsHint = "only master/worker replicas, runtimeVersion and resources can be updated in place"
+const UpdatableFieldsHint = "only master/worker replicas, resources, runtimeVersion.image and runtimeVersion.imageTag can be updated in place"
 
 // ValidateSpecUpdate returns an error for every spec field that differs between
 // oldSpec and newSpec and cannot take effect on a running CacheRuntime.
 //
-// The CacheRuntime controller syncs only the replicas, runtimeVersion and
-// resources of the master and worker to their workloads (see
+// The CacheRuntime controller syncs only the replicas, resources, image and
+// imageTag of the master and worker to their workloads (see
 // AdvancedStatefulSetManager.SyncComponentSpec). The client is a DaemonSet and
 // is never synced. Every other field is read once, when the component is
 // created, so a later change would be accepted by the API server and then
 // silently ignored, or, for tieredStore, applied halfway: the ConfigMap quota
 // follows the spec while the tmpfs sizeLimit keeps its creation-time value.
 //
+// The check fails closed: the synced fields are cleared and every other field
+// is compared, so a field added to the spec later is immutable until it is
+// listed in withoutSyncedFields.
+//
 // Only the spec is compared, so the controller's own writes to metadata and
 // status are never affected.
 func ValidateSpecUpdate(oldSpec, newSpec *datav1alpha1.CacheRuntimeSpec) field.ErrorList {
-	root := field.NewPath("spec")
-	var errs field.ErrorList
-
-	errs = append(errs, requireUnchanged(root.Child("runtimeClassName"), oldSpec.RuntimeClassName, newSpec.RuntimeClassName)...)
-
-	master := root.Child("master")
-	errs = append(errs, validateComponentCommonSpecUpdate(master, &oldSpec.Master.RuntimeComponentCommonSpec, &newSpec.Master.RuntimeComponentCommonSpec, true)...)
-
-	worker := root.Child("worker")
-	errs = append(errs, validateComponentCommonSpecUpdate(worker, &oldSpec.Worker.RuntimeComponentCommonSpec, &newSpec.Worker.RuntimeComponentCommonSpec, true)...)
-	errs = append(errs, requireUnchanged(worker.Child("tieredStore"), oldSpec.Worker.TieredStore, newSpec.Worker.TieredStore)...)
-
-	client := root.Child("client")
-	errs = append(errs, validateComponentCommonSpecUpdate(client, &oldSpec.Client.RuntimeComponentCommonSpec, &newSpec.Client.RuntimeComponentCommonSpec, false)...)
-	errs = append(errs, requireUnchanged(client.Child("tieredStore"), oldSpec.Client.TieredStore, newSpec.Client.TieredStore)...)
-	errs = append(errs, requireUnchanged(client.Child("cleanPolicy"), oldSpec.Client.CleanPolicy, newSpec.Client.CleanPolicy)...)
-
-	errs = append(errs, requireUnchanged(root.Child("options"), oldSpec.Options, newSpec.Options)...)
-	errs = append(errs, requireUnchanged(root.Child("podMetadata"), oldSpec.PodMetadata, newSpec.PodMetadata)...)
-	errs = append(errs, requireUnchanged(root.Child("imagePullSecrets"), oldSpec.ImagePullSecrets, newSpec.ImagePullSecrets)...)
-	errs = append(errs, requireUnchanged(root.Child("volumes"), oldSpec.Volumes, newSpec.Volumes)...)
-
-	return errs
+	oldSpec = withoutSyncedFields(withCRDDefaults(oldSpec))
+	newSpec = withoutSyncedFields(withCRDDefaults(newSpec))
+	return diffFields(field.NewPath("spec"), reflect.ValueOf(*oldSpec), reflect.ValueOf(*newSpec))
 }
 
-// validateComponentCommonSpecUpdate compares the fields shared by every
-// component. syncedInPlace is true for the master and worker, whose
-// runtimeVersion and resources the controller propagates to the workload; the
-// client's are never propagated, so they are immutable like the rest.
-func validateComponentCommonSpecUpdate(path *field.Path, oldSpec, newSpec *datav1alpha1.RuntimeComponentCommonSpec, syncedInPlace bool) field.ErrorList {
-	var errs field.ErrorList
-
-	errs = append(errs, requireUnchanged(path.Child("disabled"), oldSpec.Disabled, newSpec.Disabled)...)
-	if !syncedInPlace {
-		errs = append(errs, requireUnchanged(path.Child("runtimeVersion"), oldSpec.RuntimeVersion, newSpec.RuntimeVersion)...)
-		errs = append(errs, requireUnchanged(path.Child("resources"), oldSpec.Resources, newSpec.Resources)...)
+// withoutSyncedFields returns spec with every field the controller syncs in
+// place cleared, so that a change to one of them is not reported.
+func withoutSyncedFields(spec *datav1alpha1.CacheRuntimeSpec) *datav1alpha1.CacheRuntimeSpec {
+	for _, synced := range []struct {
+		replicas *int32
+		common   *datav1alpha1.RuntimeComponentCommonSpec
+	}{
+		{&spec.Master.Replicas, &spec.Master.RuntimeComponentCommonSpec},
+		{&spec.Worker.Replicas, &spec.Worker.RuntimeComponentCommonSpec},
+	} {
+		*synced.replicas = 0
+		synced.common.Resources = corev1.ResourceRequirements{}
+		// imagePullPolicy is not synced (see updateImage), so it stays.
+		synced.common.RuntimeVersion.Image = ""
+		synced.common.RuntimeVersion.ImageTag = ""
 	}
-	errs = append(errs, requireUnchanged(path.Child("options"), oldSpec.Options, newSpec.Options)...)
-	errs = append(errs, requireUnchanged(path.Child("podMetadata"), oldSpec.PodMetadata, newSpec.PodMetadata)...)
-	errs = append(errs, requireUnchanged(path.Child("env"), oldSpec.Env, newSpec.Env)...)
-	errs = append(errs, requireUnchanged(path.Child("volumeMounts"), oldSpec.VolumeMounts, newSpec.VolumeMounts)...)
-	errs = append(errs, requireUnchanged(path.Child("args"), oldSpec.Args, newSpec.Args)...)
-	errs = append(errs, requireUnchanged(path.Child("nodeSelector"), oldSpec.NodeSelector, newSpec.NodeSelector)...)
-	errs = append(errs, requireUnchanged(path.Child("tolerations"), oldSpec.Tolerations, newSpec.Tolerations)...)
-
-	return errs
+	return spec
 }
 
-// requireUnchanged reports path as immutable when oldValue and newValue differ.
+// descendInto lists the struct types whose fields are reported one by one.
+// Any other field, a struct or not, is compared and reported as a whole.
+var descendInto = map[reflect.Type]bool{
+	reflect.TypeOf(datav1alpha1.CacheRuntimeSpec{}):           true,
+	reflect.TypeOf(datav1alpha1.CacheRuntimeMasterSpec{}):     true,
+	reflect.TypeOf(datav1alpha1.CacheRuntimeWorkerSpec{}):     true,
+	reflect.TypeOf(datav1alpha1.CacheRuntimeClientSpec{}):     true,
+	reflect.TypeOf(datav1alpha1.RuntimeComponentCommonSpec{}): true,
+}
+
+// diffFields reports every field of the structs oldValue and newValue that
+// differs. Every field is visited, so none can be skipped by omission.
 // The comparison is semantic: a nil and an empty list are the same field value
 // after a round trip through the API server, and 2Gi equals 2048Mi.
-func requireUnchanged(path *field.Path, oldValue, newValue interface{}) field.ErrorList {
-	if equality.Semantic.DeepEqual(oldValue, newValue) {
-		return nil
+func diffFields(path *field.Path, oldValue, newValue reflect.Value) field.ErrorList {
+	var errs field.ErrorList
+	for i := 0; i < oldValue.NumField(); i++ {
+		f := oldValue.Type().Field(i)
+		oldField, newField := oldValue.Field(i), newValue.Field(i)
+
+		childPath := path
+		if !f.Anonymous {
+			childPath = path.Child(jsonName(f))
+		}
+		if descendInto[f.Type] {
+			errs = append(errs, diffFields(childPath, oldField, newField)...)
+			continue
+		}
+		if !equality.Semantic.DeepEqual(oldField.Interface(), newField.Interface()) {
+			errs = append(errs, field.Forbidden(childPath, apivalidation.FieldImmutableErrorMsg))
+		}
 	}
-	return field.ErrorList{field.Forbidden(path, apivalidation.FieldImmutableErrorMsg)}
+	return errs
+}
+
+// jsonName returns the name of f in the API, as its json tag gives it.
+func jsonName(f reflect.StructField) string {
+	if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" {
+		return name
+	}
+	return f.Name
+}
+
+// withCRDDefaults returns a copy of spec with the +kubebuilder: default values
+// applied to every field whose zero value means "unset" and that every reader
+// treats as the default.
+func withCRDDefaults(spec *datav1alpha1.CacheRuntimeSpec) *datav1alpha1.CacheRuntimeSpec {
+	spec = spec.DeepCopy()
+	if spec.Client.CleanPolicy == "" {
+		// SetupFuseCleanPolicy reads "" as OnRuntimeDeleted as well.
+		spec.Client.CleanPolicy = datav1alpha1.OnRuntimeDeletedCleanPolicy
+	}
+	return spec
 }

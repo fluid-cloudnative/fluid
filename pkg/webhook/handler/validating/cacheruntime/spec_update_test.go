@@ -17,12 +17,21 @@ limitations under the License.
 package cacheruntime
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
 )
 
 // baseSpec is a CacheRuntime spec with every field populated, so that a test
@@ -130,6 +139,12 @@ var _ = Describe("ValidateSpecUpdate", func() {
 			oldSpec.Master.Args, newSpec.Master.Args = nil, []string{}
 			oldSpec.Options, newSpec.Options = nil, map[string]string{}
 		}),
+		// A CacheRuntime stored without spec.client gets cleanPolicy defaulted
+		// on its next update.
+		Entry("an unset cleanPolicy filled with its CRD default", func(oldSpec, newSpec *datav1alpha1.CacheRuntimeSpec) {
+			oldSpec.Client.CleanPolicy = ""
+			newSpec.Client.CleanPolicy = datav1alpha1.OnRuntimeDeletedCleanPolicy
+		}),
 	)
 
 	DescribeTable("rejects a change to a field that is read only at creation",
@@ -156,6 +171,9 @@ var _ = Describe("ValidateSpecUpdate", func() {
 		Entry("master args", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.Args = append(s.Master.Args, "--verbose") }), "spec.master.args"),
 		Entry("master nodeSelector", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.NodeSelector = nil }), "spec.master.nodeSelector"),
 		Entry("master tolerations", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.Tolerations = nil }), "spec.master.tolerations"),
+		// The controller syncs image and imageTag but not imagePullPolicy.
+		Entry("master imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Master.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.master.runtimeVersion"),
+		Entry("worker imagePullPolicy", mutate(func(s *datav1alpha1.CacheRuntimeSpec) { s.Worker.RuntimeVersion.ImagePullPolicy = "Always" }), "spec.worker.runtimeVersion"),
 
 		Entry("worker tieredStore quota", mutate(func(s *datav1alpha1.CacheRuntimeSpec) {
 			s.Worker.TieredStore.Levels[0].ProcessMemory.Quota = resource.MustParse("4Gi")
@@ -194,5 +212,67 @@ var _ = Describe("ValidateSpecUpdate", func() {
 
 		errs := ValidateSpecUpdate(&oldSpec, &newSpec)
 		Expect(paths(errs)).To(ConsistOf("spec.worker.tieredStore", "spec.client.options", "spec.options"))
+	})
+
+	// Normalizing the default must not open cleanPolicy itself to updates.
+	It("rejects a cleanPolicy change from unset to a non-default value", func() {
+		oldSpec, newSpec := baseSpec(), baseSpec()
+		oldSpec.Client.CleanPolicy = ""
+		newSpec.Client.CleanPolicy = datav1alpha1.OnDemandCleanPolicy
+		Expect(paths(ValidateSpecUpdate(&oldSpec, &newSpec))).To(Equal([]string{"spec.client.cleanPolicy"}))
+	})
+})
+
+// A CacheRuntime created without spec.client is stored without cleanPolicy,
+// but the API server defaults it on any typed update, which always sends
+// "client":{}. This checks against a real API server that a metadata-only
+// update of such a runtime is still admitted.
+//
+// envtest starts here, not in BeforeSuite, so the other tests still run
+// without KUBEBUILDER_ASSETS (make unit-test).
+var _ = Describe("ValidateSpecUpdate against a real API server", Ordered, func() {
+	ctx := context.Background()
+	var k8sClient client.Client
+
+	BeforeAll(func() {
+		if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+			Skip("KUBEBUILDER_ASSETS is not set")
+		}
+		testEnv := &envtest.Environment{
+			CRDDirectoryPaths:     []string{filepath.Join("..", "..", "..", "..", "..", "config", "crd", "bases")},
+			ErrorIfCRDPathMissing: true,
+		}
+		cfg, err := testEnv.Start()
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(testEnv.Stop)
+
+		scheme := runtime.NewScheme()
+		Expect(datav1alpha1.AddToScheme(scheme)).To(Succeed())
+		k8sClient, err = client.New(cfg, client.Options{Scheme: scheme})
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("admits a metadata-only update of a CacheRuntime stored without spec.client", func() {
+		// Unstructured, because a typed create would send "client":{}.
+		stored := &unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": "data.fluid.io/v1alpha1",
+			"kind":       "CacheRuntime",
+			"metadata":   map[string]interface{}{"name": "no-client", "namespace": "default"},
+			"spec":       map[string]interface{}{"runtimeClassName": "mooncake"},
+		}}
+		Expect(k8sClient.Create(ctx, stored)).To(Succeed())
+
+		oldRuntime := &datav1alpha1.CacheRuntime{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "no-client", Namespace: "default"}, oldRuntime)).To(Succeed())
+		Expect(oldRuntime.Spec.Client.CleanPolicy).To(BeEmpty())
+
+		// Add a finalizer as the controller does; the dry run returns the
+		// object the webhook would receive.
+		newRuntime := oldRuntime.DeepCopy()
+		newRuntime.Finalizers = append(newRuntime.Finalizers, "fluid-test-finalizer")
+		Expect(k8sClient.Update(ctx, newRuntime, client.DryRunAll)).To(Succeed())
+		Expect(newRuntime.Spec.Client.CleanPolicy).To(Equal(datav1alpha1.OnRuntimeDeletedCleanPolicy))
+
+		Expect(ValidateSpecUpdate(&oldRuntime.Spec, &newRuntime.Spec)).To(BeEmpty())
 	})
 })

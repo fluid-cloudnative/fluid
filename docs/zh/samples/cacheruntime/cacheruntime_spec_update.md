@@ -5,7 +5,7 @@
 本文档说明 CacheRuntime 的 Master 和 Worker 组件（基于 **AdvancedStatefulSet**）支持的 spec 字段更新能力。
 
 当前版本支持以下三个字段的原地更新：
-- **容器镜像** (`runtimeVersion`)
+- **容器镜像** (`runtimeVersion.image` 和 `runtimeVersion.imageTag`)
 - **资源限制** (`resources`)
 - **副本数** (`replicas`)
 
@@ -17,12 +17,12 @@
 
 | 组件 | 工作负载类型 | 字段更新支持 |
 |------|-------------|------------|
-| **Master** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion`、`resources` 和 `replicas` |
-| **Worker** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion`、`resources` 和 `replicas` |
+| **Master** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` |
+| **Worker** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` |
 | **Client** | DaemonSet | ❌ 不支持（修改任何 Client 字段的更新都会被拒绝） |
 
 **说明**：
-- Master 和 Worker 的 `runtimeVersion`、`resources` 和 `replicas` 字段修改会自动同步到 AdvancedStatefulSet
+- Master 和 Worker 的 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` 字段修改会自动同步到 AdvancedStatefulSet
 - Client 组件使用 DaemonSet，不支持动态更新
 
 ---
@@ -36,6 +36,8 @@
 **支持字段**:
 - `image`: 镜像名称
 - `imageTag`: 镜像标签
+
+`imagePullPolicy` 不会同步到运行中的组件，因此 webhook 会拒绝对它的修改。
 
 **示例**:
 ```yaml
@@ -170,13 +172,15 @@ kubectl patch cacheruntime my-cache --type='merge' -p '{"spec":{"worker":{"repli
 
 ```bash
 $ kubectl patch cacheruntime demo --type merge -p '{"spec":{"worker":{"tieredStore":{"levels":[{"processMemory":{"quota":"4Gi"}}]}}}}'
-Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" denied the request: only master/worker replicas, runtimeVersion and resources can be updated in place: spec.worker.tieredStore: Forbidden: field is immutable
+Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" denied the request: only master/worker replicas, resources, runtimeVersion.image and runtimeVersion.imageTag can be updated in place: spec.worker.tieredStore: Forbidden: field is immutable
 ```
 
 **说明**：
 - 要修改这类字段，需要删除 CacheRuntime 后重新创建
 - 只比较 `spec`。对 `metadata` 和 `status` 的写入（例如控制器自己更新 finalizer 和 condition）不会被拒绝；`kubectl scale` 走 scale 子资源，也不会被检查
 - 该检查由 Fluid webhook 完成（`webhook.enabled`，默认开启）。关闭 webhook 后，这类更新会被接受并静默忽略。`webhook.cacheRuntimeValidation.failurePolicy`（默认 `Fail`）决定 webhook 不可达时 CacheRuntime 的更新是被拒绝还是不经检查放行
+- ⚠️ 设为 `Fail` 时，webhook 不可达期间所有 CacheRuntime 更新都会被拒绝，包括控制器自己的更新：控制器无法移除 finalizer，删除 CacheRuntime 或其 Dataset 会一直等到 webhook 恢复。首次安装此 webhook 的 `helm upgrade` 过程中也是如此：新的 webhook Pod 就绪前，旧 Pod 会返回 404，caBundle 也尚未写入。如果无法接受，可将 `failurePolicy` 设为 `Ignore`，代价是 webhook 不可达期间更新不经检查直接放行
+- ⚠️ **升级**：请升级整个 chart，不要只替换 webhook 镜像。webhook 需要 ValidatingWebhookConfiguration `fluid-cacheruntime-validating-webhook`，以及对它 get、patch、list、watch 的 RBAC 权限，两者都由 chart 提供。缺少该权限时 webhook 无法启动，它同时负责的 Pod 注入也会随之停止
 
 ---
 
@@ -184,12 +188,12 @@ Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" 
 
 | 字段 | 是否支持更新 | 更新方式 |
 |------|------------|---------|
-| `runtimeVersion` | ✅ 支持 | 自动同步到 AdvancedStatefulSet |
+| `runtimeVersion.image`、`runtimeVersion.imageTag` | ✅ 支持 | 自动同步到 AdvancedStatefulSet |
 | `resources` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（需 K8s >= 1.27） |
 | `replicas` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（缩容会丢失该 Worker 上的缓存） |
 | 其他所有字段 | ❌ 不支持 | 被 webhook 拒绝，需删除并重建 CacheRuntime |
 
 **关键要点**：
-1. 当前版本支持 `runtimeVersion`、`resources` 和 `replicas` 三个字段的动态更新
+1. 当前版本支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` 的动态更新
 2. Cgroupv1 环境需分步更新 `runtimeVersion` 和 `resources`，`replicas` 不受此限制
 3. 修改其他字段的更新会被 webhook 拒绝，需删除并重建 CacheRuntime
