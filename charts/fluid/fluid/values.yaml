@@ -363,6 +363,15 @@ webhook:
   tolerations:
     - operator: Exists
   resources: ~
+  # The validating webhook that rejects a CacheRuntime update changing a spec
+  # field the controller cannot apply in place (anything but master/worker
+  # replicas, resources, runtimeVersion.image and runtimeVersion.imageTag).
+  # failurePolicy decides what the API server does with a CacheRuntime update
+  # while the webhook is unreachable: Fail rejects it, Ignore lets it through
+  # unchecked. With Fail, the controller cannot remove its finalizer either, so
+  # deleting a CacheRuntime waits until the webhook is back.
+  cacheRuntimeValidation:
+    failurePolicy: Fail
   # resources:
   #   requests:
   #     cpu: 500m
