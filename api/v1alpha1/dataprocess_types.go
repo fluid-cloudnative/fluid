@@ -104,13 +104,27 @@ type DataProcessSpec struct {
 	// +required
 	Processor Processor `json:"processor"`
 
-	// Specifies that the preceding operation in a workflow
+	// Specifies that the preceding operation in a workflow.
+	// The operation waits for the preceding operation only if runAfter is set when the operation is created.
+	// Removing runAfter while the operation is waiting ends the wait.
+	// Adding runAfter later does not make the operation wait.
 	// +optional
 	RunAfter *OperationRef `json:"runAfter,omitempty"`
 
 	// TTLSecondsAfterFinished is the time second to clean up data operations after finished or failed
 	// +optional
 	TTLSecondsAfterFinished *int32 `json:"ttlSecondsAfterFinished,omitempty"`
+
+	//+kubebuilder:default:=Once
+	//+kubebuilder:validation:Enum=Once;Cron;OnEvent
+	// Policy defines the operation policy, including Once, Cron, OnEvent
+	// +optional
+	Policy Policy `json:"policy,omitempty"`
+
+	// Schedule defines the Cron schedule, only used when Policy is Cron.
+	// See https://en.wikipedia.org/wiki/Cron.
+	// +optional
+	Schedule string `json:"schedule,omitempty"`
 }
 
 // +kubebuilder:printcolumn:name="Dataset",type="string",JSONPath=`.spec.dataset.name`

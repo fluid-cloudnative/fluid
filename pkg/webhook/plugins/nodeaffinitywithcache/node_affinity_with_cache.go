@@ -135,14 +135,15 @@ func (p *NodeAffinityWithCache) Mutate(pod *corev1.Pod, runtimeInfos map[string]
 
 func (p *NodeAffinityWithCache) getTieredLocalityPreferredSchedulingTerms(preferredRuntimes map[string]base.RuntimeInfoInterface,
 	preferredLocality map[string]int32) (preferredSchedulingTerms []corev1.PreferredSchedulingTerm, err error) {
-	for name, runtimeInfo := range preferredRuntimes {
+	for _, name := range utils.OrderedKeys(preferredRuntimes) {
+		runtimeInfo := preferredRuntimes[name]
 		if runtimeInfo == nil {
 			log.Info("Warning: pvc has no runtime, skip inject affinity", "Name", name)
 			continue
 		}
 
 		// get runtime worker node affinity
-		status, err := base.GetRuntimeStatus(p.client, runtimeInfo.GetRuntimeType(), runtimeInfo.GetName(), runtimeInfo.GetNamespace())
+		statusAccessor, err := base.GetRuntimeStatusAccessor(p.client, runtimeInfo.GetRuntimeType(), runtimeInfo.GetName(), runtimeInfo.GetNamespace())
 		if err != nil {
 			return preferredSchedulingTerms, err
 		}
@@ -156,7 +157,10 @@ func (p *NodeAffinityWithCache) getTieredLocalityPreferredSchedulingTerms(prefer
 		}
 
 		// customized locality
-		statusAffinity := status.CacheAffinity
+		statusAffinity, err := statusAccessor.GetCacheAffinity()
+		if err != nil {
+			return preferredSchedulingTerms, err
+		}
 		if statusAffinity != nil && statusAffinity.RequiredDuringSchedulingIgnoredDuringExecution != nil {
 			terms := getPreferredSchedulingTermsFromRequired(statusAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms, preferredLocality)
 			preferredSchedulingTerms = append(preferredSchedulingTerms, terms...)
@@ -168,14 +172,15 @@ func (p *NodeAffinityWithCache) getTieredLocalityPreferredSchedulingTerms(prefer
 func (p *NodeAffinityWithCache) getTieredLocalityNodeSelectorTerms(runtimeInfos map[string]base.RuntimeInfoInterface,
 	requireLocalityNames []string) (requiredSchedulingTerms []corev1.NodeSelectorTerm, err error) {
 
-	for name, runtimeInfo := range runtimeInfos {
+	for _, name := range utils.OrderedKeys(runtimeInfos) {
+		runtimeInfo := runtimeInfos[name]
 		if runtimeInfo == nil {
 			log.Info("Warning: pvc has no runtime, skip inject affinity", "Name", name)
 			continue
 		}
 
 		// get runtime worker node affinity
-		status, err := base.GetRuntimeStatus(p.client, runtimeInfo.GetRuntimeType(), runtimeInfo.GetName(), runtimeInfo.GetNamespace())
+		statusAccessor, err := base.GetRuntimeStatusAccessor(p.client, runtimeInfo.GetRuntimeType(), runtimeInfo.GetName(), runtimeInfo.GetNamespace())
 		if err != nil {
 			return requiredSchedulingTerms, err
 		}
@@ -188,7 +193,10 @@ func (p *NodeAffinityWithCache) getTieredLocalityNodeSelectorTerms(runtimeInfos 
 		}
 
 		// customized locality
-		cacheAffinity := status.CacheAffinity
+		cacheAffinity, err := statusAccessor.GetCacheAffinity()
+		if err != nil {
+			return requiredSchedulingTerms, err
+		}
 		// only RequiredDuringSchedulingIgnoredDuringExecution, not considering PreferredDuringSchedulingIgnoredDuringExecution
 		if cacheAffinity != nil && cacheAffinity.RequiredDuringSchedulingIgnoredDuringExecution != nil {
 			terms := getNodeSelectorTermsFromRequired(cacheAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms, requireLocalityNames)

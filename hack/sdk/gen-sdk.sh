@@ -48,7 +48,7 @@ else
         exit 1
     fi
     for i in {1..3}; do
-        if wget -O "${SWAGGER_CODEGEN_JAR}" "${SWAGGER_CODEGEN_JAR_URL}"; then
+        if curl -fsSL --proto '=https' --tlsv1.2 -o "${SWAGGER_CODEGEN_JAR}" "${SWAGGER_CODEGEN_JAR_URL}"; then
             break
         elif [ "$i" -eq 3 ]; then
             echo "Failed to download ${SWAGGER_CODEGEN_JAR} after 3 attempts." >&2
@@ -78,8 +78,3 @@ pushd . && \
 python3 ${POST_GEN_SDK_SCRIPT} --python-sdk-path=${PYTHON_SDK_OUTPUT_PATH}
 
 echo "Fluid Python SDK is generated successfully to folder ${PYTHON_SDK_OUTPUT_PATH}/."
-
-echo "Generating java SDK for Fluid ..."
-java -jar ${SWAGGER_CODEGEN_JAR} generate -i ${SWAGGER_CODEGEN_FILE} -g java -o ${JAVA_SDK_OUTPUT_PATH} -c ${SWAGGER_CODEGEN_CONF} --model-package models
-
-echo "Fluid Java SDK is generated successfully to folder ${JAVA_SDK_OUTPUT_PATH}/."

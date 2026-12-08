@@ -43,6 +43,15 @@ const (
 	RuntimeDeprecated = "RuntimeDeprecated"
 
 	RuntimeWithSecretNotSupported = "RuntimeWithSecretNotSupported"
+
+	RuntimeMountUfsFailed = "RuntimeMountUfsFailed"
+
+	RuntimeResourcesConflict = "RuntimeResourcesConflict"
+	RuntimeVersionIncomplete = "RuntimeVersionIncomplete"
+
+	RuntimeClassSnapshotInvalid = "RuntimeClassSnapshotInvalid"
+
+	RuntimeClassChanged = "RuntimeClassChanged"
 )
 
 // Events related to all type of Data Operations
@@ -73,6 +82,8 @@ const (
 	DataOperationNotFound = "DataOperationNotFound"
 
 	DataOperationWaiting = "DataOperationWaiting"
+
+	DataOperationWaitingEnded = "DataOperationWaitingEnded"
 )
 
 // Events related to DataLoad
@@ -105,7 +116,8 @@ const (
 
 	DataProcessMultipleProcessorSpecified = "MultipleProcessorSpecified"
 
-	DataProcessConflictMountPath = "ConflictMountPath"
+	DataProcessConflictMountPath    = "ConflictMountPath"
+	DataProcessScheduleNotSpecified = "ScheduleNotSpecified"
 )
 
 type CacheStoreType string

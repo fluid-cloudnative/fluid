@@ -26,14 +26,19 @@ import (
 )
 
 // GetNode gets the latest node info
-func GetNode(client client.Reader, name string) (node *corev1.Node, err error) {
+func GetNode(c client.Reader, name string) (node *corev1.Node, err error) {
+	return GetNodeWithContext(context.TODO(), c, name)
+}
+
+// GetNodeWithContext gets the latest node info.
+func GetNodeWithContext(ctx context.Context, c client.Reader, name string) (node *corev1.Node, err error) {
 	key := types.NamespacedName{
 		Name: name,
 	}
 
 	node = &corev1.Node{}
 
-	if err = client.Get(context.TODO(), key, node); err != nil {
+	if err = c.Get(ctx, key, node); err != nil {
 		return nil, err
 	}
 	return node, err
@@ -41,13 +46,11 @@ func GetNode(client client.Reader, name string) (node *corev1.Node, err error) {
 
 // IsReady checks if the node is ready
 // If the node is ready,it returns True.Otherwise,it returns False.
-func IsReady(node corev1.Node) (ready bool) {
-	ready = true
+func IsReady(node corev1.Node) bool {
 	for _, condition := range node.Status.Conditions {
-		if condition.Type == corev1.NodeReady && condition.Status != corev1.ConditionTrue {
-			ready = false
-			break
+		if condition.Type == corev1.NodeReady {
+			return condition.Status == corev1.ConditionTrue
 		}
 	}
-	return ready
+	return false
 }

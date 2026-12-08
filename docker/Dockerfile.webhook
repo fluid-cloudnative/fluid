@@ -1,6 +1,6 @@
-# Build the dataset-controller manager binary
-# golang:1.24.12-bookworm
-FROM golang:1.24.12-bookworm@sha256:1c64c586e1cf9dc4c394c5896ec574659c792a0840f4fa0eb54a88de146e978b as builder
+# Build the webhook binary
+# golang:1.26.11-bookworm
+FROM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 as builder
 
 WORKDIR /go/src/github.com/fluid-cloudnative/fluid
 COPY . .
@@ -11,18 +11,16 @@ RUN make webhook-build && \
 # Debug
 #RUN go install github.com/go-delve/delve/cmd/dlv@v1.8.2
 
-# alpine:3.23.2
-FROM alpine:3.23.2@sha256:865b95f46d98cf867a156fe4a135ad3fe50d2056aa3f25ed31662dff6da4eb62
+# alpine:3.23.3
+FROM alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
 RUN apk add --update bash curl iproute2 libc6-compat tzdata vim &&  \
-	rm -rf /var/cache/apk/* && \
-	cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
-	echo "Asia/Shanghai" >  /etc/timezone
+	rm -rf /var/cache/apk/*
 
 COPY --from=builder /go/bin/fluid-webhook /usr/local/bin/fluid-webhook
 #COPY --from=builder /go/bin/dlv /usr/local/bin/dlv
 
 RUN mkdir -p /etc/k8s-webhook-server/certs && \
-	chmod -R u+w /etc/k8s-webhook-server/certs && \ 
+	chmod -R u+w /etc/k8s-webhook-server/certs && \
 	chmod -R u+x /usr/local/bin/
 
 CMD ["fluid-webhook", "start"]

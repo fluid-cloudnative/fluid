@@ -3,12 +3,14 @@
 ## 环境需求
 
 - Git
-- Golang (version >= 1.16)
+- Golang (version >= 1.26)
 - Docker (version >= 19.03)
 - Kubernetes (version >= 1.18)
 - GNU Make
 
 对于Golang的安装与配置，请参考[此处](https://golang.org/dl/)。
+
+> **注意**：CI和镜像构建所用的Go工具链由`go.mod`中的`toolchain`指令固定。在默认的`GOTOOLCHAIN=auto`下，本地Go版本较旧时会自动下载该工具链，较新时则直接使用本地Go，因此请将本地Go保持在最新的补丁版本（例如Go 1.27.0–1.27.3受[GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859)影响，已在Go 1.27.4中修复）。如需使用固定的工具链构建，可显式设置，例如`export GOTOOLCHAIN=go1.26.11`。
 
 对于Docker的安装与配置，请参考[此处](https://docs.docker.com/engine/install/)。
 
@@ -21,20 +23,12 @@ Fluid需要使用`make`命令进行项目构建，使用以下命令安装`make`
 
 ### 获取项目源码
 ```
-$ export GOPATH=$(go env GOPATH)
-
-$ mkdir $GOPATH/src/github.com/fluid-cloudnative
-
-$ cd $GOPATH/src/github.com/fluid-cloudnative 
-
 $ git clone https://github.com/fluid-cloudnative/fluid.git
 
 $ cd fluid
 ```
 
-> **注意**：本文在非Go Module模式下完成Fluid的编译、运行和调试。
->
-> 有关Go module可以参阅 [Golang 官方文档](https://github.com/golang/go/wiki/Modules) 获取更多信息。
+> **注意**：Fluid使用Go Module进行依赖管理，无需配置GOPATH。
 
 ### 安装`controller-gen`
 
@@ -49,7 +43,7 @@ $ make controller-gen
 $ controller-gen --version 
 Version: v0.8.0
 ```
-> **注意**: controller-gen默认将下载到`$GOPATH/bin`路径下，请确保`$GOPATH/bin`已被添加在开发环境的`$PATH`环境变量中
+> **注意**: controller-gen默认将下载到`$(go env GOPATH)/bin`路径下，请确保该路径已被添加在开发环境的`$PATH`环境变量中
 
 ### 二进制程序编译
 
@@ -115,7 +109,7 @@ $ ln -s $(which helm) /usr/local/bin/ddc-helm
 
 2. 在本地创建相关Charts的软链接目录
 ```
-$ ln -s $GOPATH/src/github.com/fluid-cloudnative/fluid/charts $HOME/charts
+$ ln -s $(pwd)/charts $HOME/charts
 ```
 
 3. 以Alluxio Runtime Controller为例，使用以下命令在本地运行该组件：

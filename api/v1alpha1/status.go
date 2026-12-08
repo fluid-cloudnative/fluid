@@ -126,7 +126,8 @@ type RuntimeStatus struct {
 	// if Mounttime is earlier than master starting time, remount will be required
 	MountTime *metav1.Time `json:"mountTime,omitempty"`
 
-	// MountPoints represents the mount points specified in the bounded dataset
+	// Mounts represents the mount points specified in the bounded dataset.
+	// Currently only set and used in thin runtime, see pr #2257.
 	Mounts []Mount `json:"mounts,omitempty"`
 
 	// CacheAffinity represents the runtime worker pods node affinity including node selector
@@ -190,6 +191,9 @@ const (
 	RuntimeFusesScaledIn RuntimeConditionType = "FusesScaledIn"
 	// RuntimeFusesScaledOut means the fuses of runtime just scaled out
 	RuntimeFusesScaledOut RuntimeConditionType = "FusesScaledOut"
+	// RuntimeResourcesSynced reports resource conflicts during component setup and
+	// whether enabled master and worker resources are in sync after setup.
+	RuntimeResourcesSynced RuntimeConditionType = "ResourcesSynced"
 )
 
 const (
@@ -213,6 +217,12 @@ const (
 	RuntimeFusesScaledInReason = "Fuses scaled in"
 	// RuntimeFusesScaledInReason means the fuses of runtime just scaled out
 	RuntimeFusesScaledOutReason = "Fuses scaled out"
+	// RuntimeResourcesSyncedReason means all enabled master and worker resources are in sync.
+	RuntimeResourcesSyncedReason = "RuntimeResourcesSynced"
+	// RuntimeResourceCreationConflictReason means a resource conflict prevented component creation.
+	RuntimeResourceCreationConflictReason = "RuntimeResourceCreationConflict"
+	// RuntimeWaitingForSyncReason means Setup validated the corrected resources and Sync is pending.
+	RuntimeWaitingForSyncReason = "WaitingForSync"
 )
 
 // Condition describes the state of the cache at a certain point.
