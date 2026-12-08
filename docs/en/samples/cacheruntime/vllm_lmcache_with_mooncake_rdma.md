@@ -6,7 +6,7 @@ The cache pool is deployed the same way as in the [Mooncake sample](mooncake_cac
 
 ```
 vLLM container
-├── vLLM ── LMCacheMPConnector ── gRPC (localhost) ──► LMCache server (autostarted with vLLM)
+├── vLLM ── LMCacheMPConnector ── gRPC (localhost) ──► LMCache server (starts with vLLM)
 │     └───── CUDA IPC: KV Cache shared on the GPU ─────┘   ├─ L1: CPU memory
 │                                                          └─ L2: mooncake_store ──► Mooncake cache pool managed by Fluid
 ```
@@ -22,10 +22,10 @@ With RDMA, the L2 adapter registers the L1 CPU memory with the NIC in advance, a
 Before running this example, make sure that:
 
 1. Fluid with support for the client-less topology (including [#6157](https://github.com/fluid-cloudnative/fluid/pull/6157)) is installed, with CacheRuntime enabled as described in the [Installation Guide](../../userguide/install.md): `--set runtime.cacheruntime.enabled=true`.
-2. The cluster has at least two GPU nodes, each with one allocatable `nvidia.com/gpu`.
+2. The cluster has at least two GPU nodes, each with at least one `nvidia.com/gpu` available for a vLLM Pod.
 3. The model files are in `/models/Qwen2.5-1.5B-Instruct` on every GPU node.
 4. The nodes that run the Mooncake workers and vLLM have RDMA NICs with ports in the `ACTIVE` state, and the nodes can reach each other over RDMA. The device name must be the same on every node; check it with `rdma link show`. This example uses `rxe0`.
-5. The cluster allows Pods to run privileged and to mount `/dev/infiniband` through hostPath.
+5. The cluster allows Pods to run in privileged mode and to mount `/dev/infiniband` using a `hostPath` volume.
 6. A machine that can build linux/amd64 images has a checkout of the Fluid source that includes [#6257](https://github.com/fluid-cloudnative/fluid/pull/6257) (step 1 uses its `samples/mooncake/docker/requirements.txt`). Building the vLLM image takes about 20 minutes.
 7. This example assumes the `default` namespace, the cluster domain `cluster.local`, and linux/amd64 nodes.
 
@@ -134,7 +134,7 @@ RUN mkdir -p /usr/local/lib/mooncake \
           /opt/Mooncake/build/mooncake-common/libasio.so /usr/local/lib/mooncake/ \
     && echo /usr/local/lib/mooncake > /etc/ld.so.conf.d/mooncake.conf && ldconfig
 
-# LMCache with the Mooncake L2 extension, built against the torch in the image
+# Build LMCache with the Mooncake L2 extension against the PyTorch version in this image
 ARG MC=/opt/Mooncake
 ARG YLT=/opt/Mooncake/build/_deps/yalantinglibs-src/include
 RUN pip install --no-cache-dir "grpcio-tools==1.78.0" \
@@ -160,7 +160,7 @@ $ docker push "$VLLM_IMAGE"
 
 - `MOONCAKE_REF`: must match the Mooncake version in step 1.
 - `TORCH_CUDA_ARCH_LIST`: the compute capability of the target GPU, for example `8.9` for Ada.
-- `MOONCAKE_INCLUDE_DIR` and `CPPFLAGS`: the include paths and macros that Mooncake itself was compiled with (see `build.ninja`). If they differ, the memory layout of the C++ classes does not match.
+- `MOONCAKE_INCLUDE_DIR` and `CPPFLAGS`: when building the LMCache extension, use the same include paths and preprocessor definitions that were used to build Mooncake (see `build.ninja`). A mismatch can change the layout of the C++ classes.
 - `CPATH` and `NVCC_APPEND_FLAGS`: `/usr/local/cuda` in the image lacks `cusparse.h`, so the CUDA headers installed by pip are used instead.
 
 ## Step 3: Define the Dataset
@@ -283,7 +283,7 @@ $ kubectl create -f runtimeclass.yaml
 - `topology.worker`: runs `mooncake_client`, which provides a storage segment from its own process memory. `50052` is its RPC port and is used here for the readiness probe. The KV Cache itself is read and written by the Mooncake Transfer Engine over RDMA.
 - `service.headless`: creates headless services for the master and workers. LMCache connects to the cache pool through the DNS name of the master Pod.
 - `MC_PROTOCOL` and `MC_DEVICE_NAMES`: read by the entrypoint script modified in step 1 to set the transport protocol and the RDMA device name. Use the actual device name on the worker nodes.
-- `securityContext`: the worker runs privileged as root. This gives it `CAP_IPC_LOCK` and access to the `uverbs*` devices under the mounted `/dev/infiniband`, so it can call `ibv_reg_mr` to register its storage segment.
+- `securityContext`: the worker runs as root in privileged mode. This gives it `CAP_IPC_LOCK` and access to the `uverbs*` devices under the mounted `/dev/infiniband`, so it can call `ibv_reg_mr` to register its storage segment.
 - `resources.limits.memory`: the memory limit of the worker. It must be larger than the segment `quota`.
 
 ## Step 5: Create the CacheRuntime
@@ -347,7 +347,7 @@ $ for i in 0 1; do kubectl logs mooncake-kvcache-worker-$i | grep 'RDMA device:'
 
 ## Step 7: Deploy the vLLM Instances
 
-A and B share one template; `NAME` and `VLLM_IMAGE` are substituted at deployment time. The heredoc uses `'EOF'` so that the backslashes and references such as `$(POD_IP)` are kept as they are and expanded by Kubernetes when the container starts:
+A and B share one template; `NAME` and `VLLM_IMAGE` are substituted at deployment time. Quoting the heredoc delimiter (`'EOF'`) keeps the backslashes and variable references in the manifest as they are. Kubernetes expands references such as `$(POD_IP)` when it starts the container:
 
 ```shell
 $ cat<<'EOF' >vllm.yaml
@@ -503,9 +503,9 @@ $ kubectl logs deploy/vllm-b | grep -E 'RDMA device:|Created Mooncake Store L2 a
 ... Created Mooncake Store L2 adapter (workers=4, per_op_workers=None, preregister_l1_memory=True) ...
 ```
 
-The test script sends a short warm-up request to A and B, then sends three requests in order and records their TTFT:
+The test script sends one short warm-up request to each instance, then measures the TTFT of the following three requests in sequence:
 
-1. Send a prefix of about 3,500 words to A. After A computes it, LMCache writes the KV Cache to the cache pool.
+1. Send a prefix of about 3,500 words to A. After A computes the KV Cache for the prefix, LMCache writes it to the cache pool.
 2. Send the same prefix to B. B should read the KV Cache from the cache pool.
 3. Send a new prefix of the same length to B as the control.
 
@@ -566,7 +566,7 @@ $ kubectl exec -i deploy/vllm-a -- python3 - http://vllm-a:8000 http://vllm-b:80
 3. fresh prefix  -> B (control)        TTFT =    216.4 ms
 ```
 
-Single-round TTFT is noisy, so use B's LMCache L2 hit count to tell whether the cache was hit. The LMCache server metrics are only available at `127.0.0.1:8080` inside the vLLM Pod:
+TTFT varies from run to run. To verify reuse, check how many tokens B retrieved from L2. The LMCache server metrics are only available at `127.0.0.1:8080` inside the vLLM Pod:
 
 ```shell
 $ kubectl exec deploy/vllm-b -- python3 -c \
@@ -576,7 +576,7 @@ lmcache_mp_lookup_hit_l1_tokens_total{cache_salt="",model_name="/models/Qwen2.5-
 lmcache_mp_lookup_hit_l2_tokens_total{cache_salt="",model_name="/models/Qwen2.5-1.5B-Instruct"} 3328.0
 ```
 
-B has no L1 hits and 3,328 L2 hit tokens, which means it read the 13 chunks (256 tokens each) that A wrote to Mooncake. The counters are cumulative, so compare the values before and after when you run the test again.
+B has no L1 hits and 3,328 L2 hit tokens, which means it read the 13 chunks (256 tokens each) that A wrote to Mooncake. The counters are cumulative. For each new run, subtract the value before the run from the value after it.
 
 vLLM prints its statistics about every 10 seconds. Wait a moment, then check B's external prefix cache hit rate:
 
@@ -587,7 +587,7 @@ $ kubectl logs deploy/vllm-b | grep 'External prefix cache hit rate' | tail -1
 
 The test ran on a single-host kind cluster: the two worker nodes shared one RTX 4090 Laptop GPU and one Soft-RoCE device `rxe0` (RDMA emulated on the CPU by the `rdma_rxe` kernel module), with Qwen2.5-1.5B-Instruct. Over 100 rounds, the average TTFT was 188.1 ms for A's first request, 141.8 ms for the hit on B, and 187.3 ms for the control on B. B's external prefix cache hit rate was 47.3%.
 
-On the same machine over TCP, the average TTFT of the hit on B was 84.5 ms, faster than Soft-RoCE. These results only show that the RDMA path works; the performance of hardware RDMA NICs has to be measured separately.
+On the same machine, the mean TTFT of B's cache-hit request was 84.5 ms over TCP and 141.8 ms over Soft-RoCE. These results only show that the RDMA path works; the performance of hardware RDMA NICs has to be measured separately.
 
 Finally, check the cache pool usage. Fluid runs `reportSummary` periodically, so the Dataset status is updated about 1 minute after the write:
 
