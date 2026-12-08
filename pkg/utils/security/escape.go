@@ -17,61 +17,69 @@ limitations under the License.
 package security
 
 import (
-	"fmt"
 	"strings"
 )
 
-// According to https://www.gnu.org/software/bash/manual/html_node/ANSI_002dC-Quoting.html#ANSI_002dC-Quoting
-// a -> a
-// a b -> a b
+// EscapeBashStr leaves strings containing only [A-Za-z0-9._/:=@,+-] unchanged.
+// All other strings use Bash ANSI-C quoting to preserve shell argument boundaries.
+// Control and non-ASCII bytes are encoded to keep the result printable and on one line.
+// See https://www.gnu.org/software/bash/manual/html_node/ANSI_002dC-Quoting.html.
+//
+// abc -> abc
+// a b -> $'a b'
 // $a -> $'$a'
-// $'a' -> $'$\'a\”
 func EscapeBashStr(s string) string {
-	// Check if string contains any shell-sensitive characters that require escaping
-	// Added '\', '\'', '\n', '\r', and '\t' to the list as identified by security review
-	if !containsOne(s, []rune{'$', '`', '&', ';', '>', '|', '(', ')', '\'', '\\', '\n', '\r', '\t', ' '}) {
+	if isSafeBashString(s) {
 		return s
 	}
 
-	// Build the escaped string manually to handle all special cases correctly
 	var result strings.Builder
+	result.Grow(len(s) + 3)
+	result.WriteString("$'")
 
-	for _, ch := range s {
-		switch ch {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		switch b {
 		case '\\':
-			// Escape backslashes by doubling them
 			result.WriteString(`\\`)
 		case '\'':
-			// Escape single quotes
 			result.WriteString(`\'`)
 		case '\n':
-			// Preserve newline as literal \n in ANSI-C quoted string
 			result.WriteString(`\n`)
 		case '\r':
-			// Preserve carriage return as literal \r in ANSI-C quoted string
 			result.WriteString(`\r`)
 		case '\t':
-			// Preserve tab as literal \t in ANSI-C quoted string
 			result.WriteString(`\t`)
 		default:
-			// All other characters (including $, `, &, etc.) are safe within $'...'
-			result.WriteRune(ch)
+			if b >= 0x20 && b <= 0x7e {
+				result.WriteByte(b)
+				continue
+			}
+
+			const hexDigits = "0123456789abcdef"
+			result.WriteString(`\x`)
+			result.WriteByte(hexDigits[b>>4])
+			result.WriteByte(hexDigits[b&0x0f])
 		}
 	}
 
-	// Wrap in ANSI-C quoting format
-	return fmt.Sprintf(`$'%s'`, result.String())
+	result.WriteByte('\'')
+	return result.String()
 }
 
-func containsOne(target string, chars []rune) bool {
-	charMap := make(map[rune]bool, len(chars))
-	for _, c := range chars {
-		charMap[c] = true
-	}
-	for _, s := range target {
-		if charMap[s] {
-			return true
+func isSafeBashString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' {
+			continue
+		}
+
+		switch b {
+		case '.', '_', '/', ':', '=', '@', ',', '+', '-':
+			continue
+		default:
+			return false
 		}
 	}
-	return false
+	return true
 }

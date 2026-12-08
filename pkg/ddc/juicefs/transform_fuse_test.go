@@ -761,6 +761,22 @@ var _ = Describe("GenFormatCmd", func() {
 				wantFormatCmd: "/usr/local/bin/juicefs format --access-key=${ACCESS_KEY} --secret-key=${SECRET_KEY} --storage=minio --bucket=http://127.0.0.1:9000/minio/test redis://127.0.0.1:6379 test-community",
 			},
 		),
+		Entry("community option with control characters",
+			testCase{
+				name: "community option with control characters",
+				value: &JuiceFS{
+					Edition: CommunityEdition,
+					Source:  mockRedisSource,
+					Configs: Configs{
+						Name: mockSecretCommunity,
+					},
+				},
+				options: map[string]string{
+					"trash-days": "1\nnext\x01",
+				},
+				wantFormatCmd: `/usr/local/bin/juicefs format --no-update --trash-days=$'1\nnext\x01' ` + mockRedisSource + ` test-community`,
+			},
+		),
 		Entry(testEntryEnterpriseEdition,
 			testCase{
 				name: "enterprise",
