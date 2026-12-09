@@ -29,6 +29,8 @@
     - [CacheRuntime 数据操作](samples/cacheruntime/cacheruntime_data_operations.md)
     - [使用 Curvine 作为 CacheRuntime 进行数据缓存](samples/cacheruntime/curvine_cache_runtime.md)
     - [使用 CacheRuntime 部署 Mooncake](samples/cacheruntime/mooncake_cache_runtime.md)
+    - [使用 Mooncake CacheRuntime 和 LMCache 加速 vLLM 推理](samples/cacheruntime/vllm_lmcache_with_mooncake.md)
+    - [使用 Mooncake CacheRuntime 和 LMCache 通过 RDMA 加速 vLLM 推理](samples/cacheruntime/vllm_lmcache_with_mooncake_rdma.md)
     - [Cache Runtime手动扩缩容](samples/dataset_scaling.md)
     - [数据操作自动清理](samples/automatic_clean_up_data_operation.md)
   + 安全
