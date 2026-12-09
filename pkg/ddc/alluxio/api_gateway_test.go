@@ -18,106 +18,86 @@ package alluxio
 
 import (
 	"fmt"
-	"testing"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/fake"
-	"github.com/stretchr/testify/assert"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/types"
 )
 
-func TestGetAPIGatewayStatus(t *testing.T) {
-	endpointFormat := "%s-master-0.%s:%d"
-	testCases := map[string]struct {
-		engineName      string
-		engineNamespace string
-		port            int32
-		wantStatus      *datav1alpha1.APIGatewayStatus
-	}{
-		"test GetAPIGatewayStatus case 1": {
-			engineName:      "fluid",
-			engineNamespace: "default",
-			port:            8080,
-			wantStatus: &datav1alpha1.APIGatewayStatus{
-				Endpoint: fmt.Sprintf(endpointFormat, "fluid", "default", 8080),
-			},
-		},
-		"test GetAPIGatewayStatus case 2": {
-			engineName:      "demo",
-			engineNamespace: common.NamespaceFluidSystem,
-			port:            80,
-			wantStatus: &datav1alpha1.APIGatewayStatus{
-				Endpoint: fmt.Sprintf(endpointFormat, "demo", common.NamespaceFluidSystem, 80),
-			},
-		},
-	}
+var _ = Describe("AlluxioEngine APIGateway related tests", Label("pkg.ddc.alluxio.api_gateway_test.go"), func() {
+	const endpointFormat = "%s-master-0.%s:%d"
 
-	for _, item := range testCases {
-		namespacedName := types.NamespacedName{Name: item.engineName, Namespace: item.engineNamespace}
+	buildEngineWithRestService := func(engineName, engineNamespace string, port int32) *AlluxioEngine {
+		namespacedName := types.NamespacedName{Name: engineName, Namespace: engineNamespace}
 		dataset, runtime := mockFluidObjectsForTests(namespacedName)
 		engine := mockAlluxioEngineForTests(dataset, runtime)
 		mockedObjects := mockAlluxioObjectsForTests(dataset, runtime, engine)
 
-		svc := mockedObjects.Services[fmt.Sprintf("%s-master-0", item.engineName)]
-		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{Name: "rest", Port: item.port})
-		client := fake.NewFakeClientWithScheme(datav1alpha1.UnitTestScheme, svc)
-		engine.Client = client
-
-		// e := mockAlluxioEngineWithClient(item.engineName, item.engineNamespace, item.port)
-		got, err := engine.GetAPIGatewayStatus()
-
-		assert.NoError(t, err)
-		assert.Equal(t, got, item.wantStatus)
-		// if !reflect.DeepEqual(got, item.wantStatus) {
-		// t.Errorf("%s check failure,want:%v,got:%v", k, item.wantStatus, got)
-		// }
-
-	}
-}
-
-// TestQueryAPIGatewayEndpoint tests whether the Alluxio engine's queryAPIGatewayEndpoint method
-// correctly returns the API gateway access endpoint.
-// It uses two different test cases with varying engineName, engineNamespace, and port values,
-// and verifies that the generated endpoint string matches the expected format "%s-master-0.%s:%d".
-// The test cases cover both the default namespace and the system namespace scenarios.
-func TestQueryAPIGatewayEndpoint(t *testing.T) {
-	endpointFormat := "%s-master-0.%s:%d"
-	testCases := map[string]struct {
-		engineName      string
-		engineNamespace string
-		port            int32
-		wantEndpoint    string
-	}{
-		"test GetAPIGatewayStatus case 1": {
-			engineName:      "fluid",
-			engineNamespace: "default",
-			port:            8080,
-			wantEndpoint:    fmt.Sprintf(endpointFormat, "fluid", "default", 8080),
-		},
-		"test GetAPIGatewayStatus case 2": {
-			engineName:      "demo",
-			engineNamespace: common.NamespaceFluidSystem,
-			port:            80,
-			wantEndpoint:    fmt.Sprintf(endpointFormat, "demo", common.NamespaceFluidSystem, 80),
-		},
+		svc := mockedObjects.Services[fmt.Sprintf("%s-master-0", engineName)]
+		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{Name: "rest", Port: port})
+		engine.Client = fake.NewFakeClientWithScheme(datav1alpha1.UnitTestScheme, svc)
+		return engine
 	}
 
-	for _, item := range testCases {
-		namespacedName := types.NamespacedName{Name: item.engineName, Namespace: item.engineNamespace}
-		dataset, runtime := mockFluidObjectsForTests(namespacedName)
-		engine := mockAlluxioEngineForTests(dataset, runtime)
-		mockedObjects := mockAlluxioObjectsForTests(dataset, runtime, engine)
+	Describe("GetAPIGatewayStatus", func() {
+		Context("when querying status in the default namespace", func() {
+			It("should return the expected API gateway endpoint status", func() {
+				engine := buildEngineWithRestService("fluid", "default", 8080)
+				wantStatus := &datav1alpha1.APIGatewayStatus{
+					Endpoint: fmt.Sprintf(endpointFormat, "fluid", "default", 8080),
+				}
 
-		svc := mockedObjects.Services[fmt.Sprintf("%s-master-0", item.engineName)]
-		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{Name: "rest", Port: item.port})
-		client := fake.NewFakeClientWithScheme(datav1alpha1.UnitTestScheme, svc)
-		engine.Client = client
+				got, err := engine.GetAPIGatewayStatus()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got).To(Equal(wantStatus))
+			})
+		})
 
-		got, err := engine.queryAPIGatewayEndpoint()
+		Context("when querying status in the fluid-system namespace", func() {
+			It("should return the expected API gateway endpoint status", func() {
+				engine := buildEngineWithRestService("demo", common.NamespaceFluidSystem, 80)
+				wantStatus := &datav1alpha1.APIGatewayStatus{
+					Endpoint: fmt.Sprintf(endpointFormat, "demo", common.NamespaceFluidSystem, 80),
+				}
 
-		assert.NoError(t, err)
-		assert.Equal(t, got, item.wantEndpoint)
-	}
-}
+				got, err := engine.GetAPIGatewayStatus()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got).To(Equal(wantStatus))
+			})
+		})
+	})
+
+	// queryAPIGatewayEndpoint tests whether the Alluxio engine's queryAPIGatewayEndpoint method
+	// correctly returns the API gateway access endpoint.
+	// It uses two different test cases with varying engineName, engineNamespace, and port values,
+	// and verifies that the generated endpoint string matches the expected format "%s-master-0.%s:%d".
+	// The test cases cover both the default namespace and the system namespace scenarios.
+	Describe("queryAPIGatewayEndpoint", func() {
+		Context("when querying endpoint in the default namespace", func() {
+			It("should return the formatted endpoint", func() {
+				engine := buildEngineWithRestService("fluid", "default", 8080)
+				wantEndpoint := fmt.Sprintf(endpointFormat, "fluid", "default", 8080)
+
+				got, err := engine.queryAPIGatewayEndpoint()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got).To(Equal(wantEndpoint))
+			})
+		})
+
+		Context("when querying endpoint in the fluid-system namespace", func() {
+			It("should return the formatted endpoint", func() {
+				engine := buildEngineWithRestService("demo", common.NamespaceFluidSystem, 80)
+				wantEndpoint := fmt.Sprintf(endpointFormat, "demo", common.NamespaceFluidSystem, 80)
+
+				got, err := engine.queryAPIGatewayEndpoint()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got).To(Equal(wantEndpoint))
+			})
+		})
+	})
+})
