@@ -18,7 +18,7 @@ data:
   that lack the group would leave the always-rendered clientless rule without a plugin.
   Values that are not maps are left for the paths below to handle as before.
 */}}
-{{- $clientless := dict "withDataset" (list "RuntimeConfigInjector") "withoutDataset" (list) }}
+{{- $clientless := dict "withDataset" (list "RuntimeConfigInjector" "DatasetUsageInjector") "withoutDataset" (list) }}
 {{- $valuesProfile := .Values.webhook.pluginsProfile }}
 {{- if kindIs "map" $valuesProfile }}
 {{- $valuesProfile = deepCopy $valuesProfile }}

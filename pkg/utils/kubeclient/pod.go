@@ -18,12 +18,14 @@ package kubeclient
 
 import (
 	"context"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrs "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/fluid-cloudnative/fluid/pkg/common"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	podutil "k8s.io/kubernetes/pkg/api/v1/pod"
 )
@@ -86,6 +88,22 @@ func GetPVCNamesFromPod(pod *corev1.Pod) (pvcNames []string) {
 			continue
 		}
 		pvcNames = append(pvcNames, volume.PersistentVolumeClaim.ClaimName)
+	}
+	return
+}
+
+// GetDatasetsInUseFromPod gets the dataset names from the pod's fluid.io/datasets-in-use annotation.
+func GetDatasetsInUseFromPod(pod *corev1.Pod) (datasetNames []string) {
+	value, found := pod.Annotations[common.LabelAnnotationDatasetsInUse]
+	if !found {
+		return
+	}
+	for _, name := range strings.Split(value, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		datasetNames = append(datasetNames, name)
 	}
 	return
 }

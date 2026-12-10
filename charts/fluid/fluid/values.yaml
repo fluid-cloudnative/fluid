@@ -414,6 +414,7 @@ webhook:
       clientless:
         withDataset:
           - RuntimeConfigInjector
+          - DatasetUsageInjector
         # Nothing is registered here: without the fluid.io/datasets annotation there is
         # no way to tell whose runtime config should be injected.
         withoutDataset: []

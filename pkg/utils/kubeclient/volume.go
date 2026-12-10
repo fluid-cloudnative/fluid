@@ -239,6 +239,29 @@ func GetPvcMountPodsWithContext(ctx context.Context, e client.Client, pvcName, n
 	return pods, err
 }
 
+// GetDatasetInUsePods gets the pods in the namespace whose fluid.io/datasets-in-use annotation contains the dataset.
+func GetDatasetInUsePods(e client.Client, datasetName, namespace string) ([]corev1.Pod, error) {
+	return GetDatasetInUsePodsWithContext(context.TODO(), e, datasetName, namespace)
+}
+
+func GetDatasetInUsePodsWithContext(ctx context.Context, e client.Client, datasetName, namespace string) ([]corev1.Pod, error) {
+	nsPods := corev1.PodList{}
+	err := e.List(ctx, &nsPods, &client.ListOptions{
+		Namespace: namespace,
+	})
+	if err != nil {
+		log.Error(err, "Failed to list pods")
+		return []corev1.Pod{}, err
+	}
+	var pods []corev1.Pod
+	for _, pod := range nsPods.Items {
+		if utils.ContainsString(GetDatasetsInUseFromPod(&pod), datasetName) {
+			pods = append(pods, pod)
+		}
+	}
+	return pods, nil
+}
+
 // GetPvcMountNodes get nodes which have pods mounted the specific pvc for a given namespace
 // it will only return a map of nodeName and amount of PvcMountPods on it
 // if the Pvc mount Pod has completed, it will be ignored
@@ -299,10 +322,24 @@ func RemoveProtectionFinalizerWithContext(ctx context.Context, client client.Cli
 	return err
 }
 
-// ShouldDeleteDataset return no err when no pod is using the volume
-// If cannot get PVC, cannot get PvcMountPods, or running pod is using the volume, return corresponding error
+// ShouldDeleteDataset return no err when no pod is using the dataset
+// A pod uses the dataset if its fluid.io/datasets-in-use annotation contains the dataset or it mounts the dataset's PVC.
+// If cannot list pods, cannot get PVC, or running pod is using the dataset, return corresponding error
 func ShouldDeleteDataset(client client.Client, name, namespace string) (err error) {
-	// 1. Check if the pvc exists
+	// 1. check if a running pod's fluid.io/datasets-in-use annotation contains the dataset.
+	inUsePods, err := GetDatasetInUsePods(client, name, namespace)
+	if err != nil {
+		return
+	}
+	for _, pod := range inUsePods {
+		if !IsCompletePod(&pod) {
+			err = fmt.Errorf("can not delete dataset "+
+				"because Pod %v in Namespace %v is using it", pod.Name, pod.Namespace)
+			return
+		}
+	}
+
+	// 2. Check if the pvc exists
 	exist, err := IsPersistentVolumeClaimExist(client, name, namespace, common.GetExpectedFluidAnnotations())
 	if err != nil {
 		return
@@ -311,7 +348,7 @@ func ShouldDeleteDataset(client client.Client, name, namespace string) (err erro
 		return nil
 	}
 
-	// 2. check if the pod on it is running
+	// 3. check if the pod on it is running
 	pods, err := GetPvcMountPods(client, name, namespace)
 	if err != nil {
 		return

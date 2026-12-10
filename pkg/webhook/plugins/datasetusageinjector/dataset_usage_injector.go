@@ -7,6 +7,7 @@ import (
 
 	"github.com/fluid-cloudnative/fluid/pkg/common"
 	"github.com/fluid-cloudnative/fluid/pkg/ddc/base"
+	"github.com/fluid-cloudnative/fluid/pkg/utils/kubeclient"
 	"github.com/fluid-cloudnative/fluid/pkg/webhook/plugins/api"
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -48,14 +49,8 @@ func (injector *DatasetUsageInjector) Mutate(pod *corev1.Pod, runtimeInfos map[s
 	datasetsInUseMap := make(map[string]struct{})
 
 	// 1. Read existing datasets from annotation
-	if existingVal, exists := pod.Annotations[annotationKey]; exists && len(existingVal) > 0 {
-		existingDatasets := strings.Split(existingVal, ",")
-		for _, ds := range existingDatasets {
-			trimmed := strings.TrimSpace(ds)
-			if trimmed != "" {
-				datasetsInUseMap[trimmed] = struct{}{}
-			}
-		}
+	for _, ds := range kubeclient.GetDatasetsInUseFromPod(pod) {
+		datasetsInUseMap[ds] = struct{}{}
 	}
 
 	// 2. Add new datasets from current round

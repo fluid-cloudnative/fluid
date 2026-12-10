@@ -500,6 +500,58 @@ var _ = Describe("Volume related unit tests", Label("pkg.utils.kubeclient.volume
 		})
 	})
 
+	Describe("Test GetDatasetInUsePods()", func() {
+		const (
+			namespace   = "test-ns"
+			datasetName = "demo"
+		)
+
+		podInUse := func(name, ns, datasetsInUse string) *v1.Pod {
+			pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}}
+			if datasetsInUse != "" {
+				pod.Annotations = map[string]string{common.LabelAnnotationDatasetsInUse: datasetsInUse}
+			}
+			return pod
+		}
+
+		Context("when pods in the namespace list the dataset", func() {
+			BeforeEach(func() {
+				resources = []runtime.Object{
+					podInUse("only-demo", namespace, datasetName),
+					podInUse("demo-among-others", namespace, "other,demo"),
+					podInUse("prefix-match", namespace, "demo-2"),
+					podInUse("no-annotation", namespace, ""),
+					podInUse("other-namespace", "other-ns", datasetName),
+				}
+			})
+
+			It("should return only the pods listing the dataset in that namespace", func() {
+				pods, err := GetDatasetInUsePods(client, datasetName, namespace)
+				Expect(err).NotTo(HaveOccurred())
+				names := []string{}
+				for _, pod := range pods {
+					names = append(names, pod.Name)
+				}
+				Expect(names).To(ConsistOf("only-demo", "demo-among-others"))
+			})
+		})
+
+		Context("when no pod lists the dataset", func() {
+			BeforeEach(func() {
+				resources = []runtime.Object{
+					podInUse("no-annotation", namespace, ""),
+					podInUse("other-dataset", namespace, "other"),
+				}
+			})
+
+			It("should return an empty list", func() {
+				pods, err := GetDatasetInUsePods(client, datasetName, namespace)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(pods).To(BeEmpty())
+			})
+		})
+	})
+
 	Describe("Test GetPvcMountNodes()", func() {
 		var (
 			namespace string
@@ -762,6 +814,84 @@ var _ = Describe("Volume related unit tests", Label("pkg.utils.kubeclient.volume
 			It("should not return error", func() {
 				err := ShouldDeleteDataset(client, pvcName, namespace)
 				Expect(err).NotTo(HaveOccurred())
+			})
+		})
+
+		Context("when pods use the dataset through the datasets-in-use annotation", func() {
+			var annotatedPod *v1.Pod
+
+			BeforeEach(func() {
+				annotatedPod = &v1.Pod{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:        "clientless-pod",
+						Namespace:   namespace,
+						Annotations: map[string]string{common.LabelAnnotationDatasetsInUse: "other," + pvcName},
+					},
+				}
+			})
+
+			Context("when a running pod uses the dataset and no persistent volume claim exists", func() {
+				BeforeEach(func() {
+					annotatedPod.Status.Phase = v1.PodRunning
+					resources = []runtime.Object{annotatedPod}
+				})
+
+				It("should return error", func() {
+					err := ShouldDeleteDataset(client, pvcName, namespace)
+					Expect(err).To(HaveOccurred())
+					Expect(err.Error()).To(ContainSubstring("Pod clientless-pod in Namespace test-ns is using it"))
+				})
+			})
+
+			Context("when a running pod uses the dataset and the persistent volume claim exists", func() {
+				BeforeEach(func() {
+					annotatedPod.Status.Phase = v1.PodRunning
+					resources = []runtime.Object{pvc, annotatedPod}
+				})
+
+				It("should return error", func() {
+					err := ShouldDeleteDataset(client, pvcName, namespace)
+					Expect(err).To(HaveOccurred())
+					Expect(err.Error()).To(ContainSubstring("is using it"))
+				})
+			})
+
+			Context("when only completed pods use the dataset", func() {
+				BeforeEach(func() {
+					annotatedPod.Status.Phase = v1.PodFailed
+					resources = []runtime.Object{annotatedPod}
+				})
+
+				It("should not return error", func() {
+					err := ShouldDeleteDataset(client, pvcName, namespace)
+					Expect(err).NotTo(HaveOccurred())
+				})
+			})
+
+			Context("when running pods only use other datasets", func() {
+				BeforeEach(func() {
+					annotatedPod.Annotations[common.LabelAnnotationDatasetsInUse] = "other," + pvcName + "-2"
+					annotatedPod.Status.Phase = v1.PodRunning
+					resources = []runtime.Object{annotatedPod}
+				})
+
+				It("should not return error", func() {
+					err := ShouldDeleteDataset(client, pvcName, namespace)
+					Expect(err).NotTo(HaveOccurred())
+				})
+			})
+
+			Context("when a running pod in another namespace uses a dataset of the same name", func() {
+				BeforeEach(func() {
+					annotatedPod.Namespace = "other-ns"
+					annotatedPod.Status.Phase = v1.PodRunning
+					resources = []runtime.Object{annotatedPod}
+				})
+
+				It("should not return error", func() {
+					err := ShouldDeleteDataset(client, pvcName, namespace)
+					Expect(err).NotTo(HaveOccurred())
+				})
 			})
 		})
 	})
