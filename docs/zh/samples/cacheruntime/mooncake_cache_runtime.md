@@ -263,6 +263,11 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: mooncake-client-1
+  namespace: default              # 必须与 Dataset 同 namespace
+  labels:
+    clientless.fluid.io/inject: "true"
+  annotations:
+    fluid.io/datasets: "mooncake-demo"
 spec:
   nodeName: fluid-mooncake-worker2
   containers:
@@ -282,37 +287,14 @@ EOF
 
 几点说明：
 
+- 标签 `clientless.fluid.io/inject: "true"` 和注解 `fluid.io/datasets: "mooncake-demo"` 声明了该 Pod 使用哪个 Dataset。Fluid 据此把运行时配置注入 Pod（见下一节），并在删除 Dataset 时把它算作在用（见[删除保护](#删除保护)）。Pod 必须与 Dataset 在同一个 namespace。
 - 本示例直接复用 Mooncake 镜像作为客户端环境，它已包含 Python 客户端库；`command` 覆盖为 `sleep infinity`，避免镜像的默认入口把它启动成 master 或 worker。
 - `POD_IP` 通过 downward API 注入，客户端的 `local_hostname` 必须是 Pod 自身 IP，其他节点才能回连取数。
 - `nodeName` 显式指定节点，是为了让后面的跨节点读取有确定的效果：写入方固定在一个节点，读取方固定在另一个节点。请把 `fluid-mooncake-worker2` 换成你集群中的实际节点名（`kubectl get nodes`），并确保与后面 client-2 使用的节点不同。
 
-#### 可选：让 Fluid 注入运行时配置
+#### Fluid 注入的运行时配置
 
-上面的例子把 Master 地址直接写在了 Python 代码里。也可以让 Fluid 把运行时配置注入到业务 Pod 里，只要在 Pod 上加一个标签和一个注解：
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: mooncake-client-1
-  namespace: default              # 必须与 Dataset 同 namespace
-  labels:
-    clientless.fluid.io/inject: "true"
-  annotations:
-    fluid.io/datasets: "mooncake-demo"
-spec:
-  containers:
-    - name: client
-      image: btxu/mooncake:v3
-      command: ["sleep", "infinity"]
-      env:
-        - name: POD_IP
-          valueFrom:
-            fieldRef:
-              fieldPath: status.podIP
-```
-
-Pod 创建出来后会多出一个只读卷、一个挂载点和一个环境变量：
+为了直观，后面的 Python 代码把 Master 地址直接写在了代码里。实际使用时可以改用 Fluid 注入的运行时配置。Pod 创建出来后会多出一个只读卷、一个挂载点和一个环境变量：
 
 ```shell
 $ kubectl get pod mooncake-client-1 -o jsonpath='{.spec.containers[0].env}' | jq
@@ -438,6 +420,11 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: mooncake-client-2
+  namespace: default              # 必须与 Dataset 同 namespace
+  labels:
+    clientless.fluid.io/inject: "true"
+  annotations:
+    fluid.io/datasets: "mooncake-demo"
 spec:
   nodeName: fluid-mooncake-worker
   containers:
@@ -520,6 +507,18 @@ $ kubectl get dataset mooncake-demo -o yaml
 
 这些数据均由 CacheRuntimeClass 中配置的 ReportSummary 脚本采集上报，Fluid 只做透传，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
 
+## 删除保护
+
+声明了 Dataset 的业务 Pod 还没结束时，Fluid 不会删除该 Dataset 及其缓存服务。此时执行 `kubectl delete dataset mooncake-demo`，Dataset 会停在删除中，Master、Worker 保持运行，并产生如下事件：
+
+```
+Warning   ErrorDeleteDataset   Failed to delete dataset because err: can not delete dataset because Pod mooncake-client-1 in Namespace default is using it
+```
+
+等这些 Pod 删除或结束后，Dataset 及其缓存服务才会被删除。
+
+> 注意：Fluid 只能通过 `fluid.io/datasets` 注解知道 Pod 在使用哪个 Dataset。没有声明 Dataset、自行连接 Master 的 Pod 不受保护：删除 Dataset 时，CacheRuntime 及其 Master、Worker 会被一并删除，缓存数据丢失；这类 Pod 不会被删除，仍是 `Running`，但之后读写会失败。
+
 ## 常见问题
 
 ### 业务 Pod 一直处于 ContainerCreating
@@ -538,13 +537,15 @@ Events:
 
 **原因**：本示例的 CacheRuntimeClass 未声明 client 组件，因此不存在 FUSE 挂载点。CSI 插件会一直等待挂载点就绪直到超时，于是报出上面的 `timeout waiting for FUSE mount point to be ready`。虽然 Fluid 仍会创建 PVC/PV 且状态为 Bound，但业务 Pod 无法通过 `volumeMounts` 使用它。
 
-**处理**：从业务 Pod 中移除该 PVC 的挂载，改为按上文方式直连缓存服务（可参考[可选：让 Fluid 注入运行时配置](#可选让-fluid-注入运行时配置)，由 Fluid 把 Master 地址等信息注入业务 Pod），然后删除卡住的 Pod。
+**处理**：从业务 Pod 中移除该 PVC 的挂载，改为按上文方式直连缓存服务（可参考[Fluid 注入的运行时配置](#fluid-注入的运行时配置)，由 Fluid 把 Master 地址等信息注入业务 Pod），然后删除卡住的 Pod。
 
 ```shell
 $ kubectl delete pod <pod-name>
 ```
 
 ## 环境清理
+
+先删除业务 Pod，否则 Dataset 会因为[删除保护](#删除保护)一直删不掉：
 
 ```shell
 $ kubectl delete -f mooncake-client-2.yaml
