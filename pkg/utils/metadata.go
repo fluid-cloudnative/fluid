@@ -23,7 +23,6 @@ import (
 	"strings"
 
 	"github.com/fluid-cloudnative/fluid/pkg/common"
-	"github.com/fluid-cloudnative/fluid/pkg/utils/security"
 	"github.com/pkg/errors"
 )
 
@@ -42,15 +41,19 @@ func getMetadataRootPath(runtimeType string) (path string) {
 	return
 }
 
+// GetRuntimeRootMetadataPath returns the filesystem path for a runtime's metadata directory.
 func GetRuntimeRootMetadataPath(namespace, name, runtimeType string) string {
-	return security.EscapeBashStr(fmt.Sprintf("%s/%s/%s/.meta", getMetadataRootPath(runtimeType), namespace, name))
-}
-func GetRuntimeFuseMetadataPath(namespace, name, runtimeType string) string {
-	return security.EscapeBashStr(fmt.Sprintf("%s/fuse", GetRuntimeRootMetadataPath(namespace, name, runtimeType)))
+	return fmt.Sprintf("%s/%s/%s/.meta", getMetadataRootPath(runtimeType), namespace, name)
 }
 
+// GetRuntimeFuseMetadataPath returns the filesystem path for a runtime's FUSE metadata directory.
+func GetRuntimeFuseMetadataPath(namespace, name, runtimeType string) string {
+	return fmt.Sprintf("%s/fuse", GetRuntimeRootMetadataPath(namespace, name, runtimeType))
+}
+
+// GetMetadataFuseLabelFileInMetadataPath returns the filesystem path of the FUSE label file.
 func GetMetadataFuseLabelFileInMetadataPath(namespace, name, runtimeType string) string {
-	return security.EscapeBashStr(fmt.Sprintf("%s/%s", GetRuntimeFuseMetadataPath(namespace, name, runtimeType), MetaDataFuseLabelFileName))
+	return fmt.Sprintf("%s/%s", GetRuntimeFuseMetadataPath(namespace, name, runtimeType), MetaDataFuseLabelFileName)
 }
 
 func LoadCurrentFuseGenerationFromMeta(namespace, name, runtimeType string) (string, error) {
