@@ -447,6 +447,108 @@ var _ = Describe("MountInfo", func() {
 			})
 		})
 
+		Context("when mount root has more than one path component", func() {
+			It("should parse namespace and dataset name relative to the mount root", func() {
+				GinkgoT().Setenv(utils.MountRoot, "/var/lib/fluid")
+
+				nestedGlobalMount := &Mount{
+					Subtree:        "/",
+					MountPath:      "/var/lib/fluid/juicefs/default/jfsdemo/juicefs-fuse",
+					FilesystemType: "fuse.juicefs",
+					PeerGroups:     peerGroup2,
+				}
+				mockBindSubPathMount.Subtree = "/subdir"
+				mockBindSubPathMount.ReadOnly = true
+				mockBindSubPathMount.Count = 2
+				mountPoints := map[string]*Mount{
+					nestedGlobalMount.MountPath:    nestedGlobalMount,
+					mockBindMount.MountPath:        mockBindMount,
+					mockBindSubPathMount.MountPath: mockBindSubPathMount,
+				}
+
+				globalMountByName, err := getGlobalMounts(mountPoints)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(globalMountByName).To(HaveLen(1))
+				Expect(globalMountByName).To(HaveKeyWithValue("default-jfsdemo", nestedGlobalMount))
+
+				brokenMounts := getBrokenBindMounts(globalMountByName, getBindMounts(mountPoints))
+				Expect(brokenMounts).To(ConsistOf(
+					MountPoint{
+						SourcePath:            nestedGlobalMount.MountPath,
+						MountPath:             mockBindMount.MountPath,
+						FilesystemType:        "fuse.juicefs",
+						NamespacedDatasetName: "default-jfsdemo",
+					},
+					MountPoint{
+						SourcePath:            "/var/lib/fluid/juicefs/default/jfsdemo/juicefs-fuse/subdir",
+						MountPath:             mockBindSubPathMount.MountPath,
+						FilesystemType:        "fuse.juicefs",
+						NamespacedDatasetName: "default-jfsdemo",
+						ReadOnly:              true,
+						Count:                 2,
+					},
+				))
+			})
+
+			It("should skip mounts with too few path components below a nested mount root", func() {
+				GinkgoT().Setenv(utils.MountRoot, "/var/lib/fluid")
+
+				mountPoints := map[string]*Mount{
+					"/var/lib/fluid/juicefs/default": {
+						Subtree:        "/",
+						MountPath:      "/var/lib/fluid/juicefs/default",
+						FilesystemType: "fuse.juicefs",
+						PeerGroups:     peerGroup2,
+					},
+					"/var/lib/fluid/juicefs/default/jfsdemo": {
+						Subtree:        "/",
+						MountPath:      "/var/lib/fluid/juicefs/default/jfsdemo",
+						FilesystemType: "fuse.juicefs",
+						PeerGroups:     peerGroup2,
+					},
+				}
+
+				globalMountByName, err := getGlobalMounts(mountPoints)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(globalMountByName).To(BeEmpty())
+			})
+		})
+
+		Context("when mount root has a trailing slash", func() {
+			It("should still parse namespace and dataset name", func() {
+				GinkgoT().Setenv(utils.MountRoot, "/runtime-mnt/")
+
+				globalMountByName, err := getGlobalMounts(mockMountPoints)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(globalMountByName).To(HaveLen(1))
+				Expect(globalMountByName).To(HaveKeyWithValue("default-jfsdemo", mockGlobalMount))
+			})
+		})
+
+		Context("when mount paths are outside the mount root", func() {
+			DescribeTable("should not treat them as global mounts", func(mountPath string) {
+				mountPoints := map[string]*Mount{
+					mountPath: {
+						Subtree:        "/",
+						MountPath:      mountPath,
+						FilesystemType: "fuse.juicefs",
+						PeerGroups:     peerGroup2,
+					},
+				}
+
+				globalMountByName, err := getGlobalMounts(mountPoints)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(globalMountByName).To(BeEmpty())
+			},
+				Entry("directory sharing the mount root as a name prefix", "/runtime-mnt-backup/juicefs/default/jfsdemo/juicefs-fuse"),
+				Entry("mount root embedded below another directory", "/backup/runtime-mnt/juicefs/default/jfsdemo/juicefs-fuse"),
+			)
+		})
+
 		Context("when extracting namespace and dataset name", func() {
 			It("should correctly parse namespace-dataset pairs from mount path", func() {
 				testMounts := map[string]*Mount{
