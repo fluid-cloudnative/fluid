@@ -71,6 +71,15 @@ spec:
           - containerPort: 8080
             name: metrics
             protocol: TCP
+          - containerPort: 8081
+            name: health
+            protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: health
+          periodSeconds: 5
+          timeoutSeconds: 2
         resources:
           {{- include "fluid.controlplane.resources" (list $ .Values.webhook.resources) | nindent 10 }}
         volumeMounts:

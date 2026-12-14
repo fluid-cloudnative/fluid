@@ -17,6 +17,7 @@ limitations under the License.
 package app
 
 import (
+	"context"
 	"flag"
 	"os"
 
@@ -55,12 +56,13 @@ var (
 )
 
 var (
-	development   bool
-	fullGoProfile bool
-	metricsAddr   string
-	webhookPort   int
-	certDir       string
-	pprofAddr     string
+	development     bool
+	fullGoProfile   bool
+	metricsAddr     string
+	healthProbeAddr string
+	webhookPort     int
+	certDir         string
+	pprofAddr       string
 
 	kubeClientQPS   float32
 	kubeClientBurst int
@@ -80,6 +82,7 @@ func init() {
 	_ = datav1alpha1.AddToScheme(scheme)
 
 	webhookCmd.Flags().StringVarP(&metricsAddr, "metrics-addr", "", ":8080", "The address the metric endpoint binds to.")
+	webhookCmd.Flags().StringVar(&healthProbeAddr, "health-probe-bind-address", ":8081", "The address the health probe endpoint binds to.")
 	webhookCmd.Flags().BoolVarP(&development, "development", "", false, "Enable development mode for fluid controller.")
 	webhookCmd.Flags().BoolVarP(&fullGoProfile, "full-go-profile", "", false, "Enable full golang profile mode for fluid controller.")
 	webhookCmd.Flags().IntVar(&webhookPort, "webhook-port", 9443, "Admission webhook listen address.")
@@ -116,7 +119,8 @@ func handle() {
 	utils.NewPprofServer(setupLog, pprofAddr, fullGoProfile)
 
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
-		Scheme: scheme,
+		Scheme:                 scheme,
+		HealthProbeBindAddress: healthProbeAddr,
 		Metrics: metricsserver.Options{
 			BindAddress: metricsAddr,
 		},
@@ -174,6 +178,20 @@ func handle() {
 	}
 
 	setupLog.Info("Register Handler")
+
+	cacheReady, err := registerWebhookInformers(context.Background(), mgr.GetCache())
+	if err != nil {
+		setupLog.Error(err, "register webhook informers failed")
+		os.Exit(1)
+	}
+	if err := mgr.AddReadyzCheck("cache-sync", cacheReady); err != nil {
+		setupLog.Error(err, "register cache readiness check failed")
+		os.Exit(1)
+	}
+	if err := mgr.AddReadyzCheck("webhook", mgr.GetWebhookServer().StartedChecker()); err != nil {
+		setupLog.Error(err, "register webhook readiness check failed")
+		os.Exit(1)
+	}
 
 	setupLog.Info("starting webhook-manager")
 	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
