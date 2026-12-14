@@ -420,7 +420,7 @@ $ kubectl get dataset mooncake-demo -o yaml
 ```yaml
   cacheStates:
     cacheCapacity: 2.00GiB
-    cacheHitRatio: "0"
+    cacheHitRatio: ""
     cached: 4.00MiB
     cachedPercentage: "0.2"
     fileNum: "1"
@@ -436,12 +436,12 @@ $ kubectl get dataset mooncake-demo -o yaml
 
 `cached: 4.00MiB` 与上文写入的 4 MiB 数据一致，`fileNum: 1` 对应写入的一个 key。`cacheCapacity: 2.00GiB` 则来自两个 worker 各 1Gi 的 `tieredStore` 配额。
 
-其余两个字段需要结合无 UFS 的场景理解：
+以下两个字段需要特别说明：
 
 - `ufsTotal` 在其他 Runtime 中表示底层存储的数据总量。Mooncake 没有 UFS，示例镜像的 `reportSummary.sh` 直接用缓存总容量填充该字段（脚本中即 `UFS_TOTAL="$CACHE_CAPACITY"`），因此它与 `cacheCapacity` 相等。这是脚本的上报选择，不是异常。
-- `cacheHitRatio` 由脚本从 master 的 `Get` 请求成功率近似估算。注意 master `/metrics/summary` 中的 `Requests (Success/Total per sec)` 是**每秒瞬时速率**而非累计计数，采样时若没有正在进行的 Get 请求，读到的就是 `0.00/0.00`，因此该字段通常显示为 `0`。它反映的是采样瞬间的请求成功率，并不是严格意义上的缓存命中率。
+- `cacheHitRatio` 为空，因为示例脚本不上报该字段。master 的 `Get` 成功率不能当作 KV Cache 命中率：例如 vLLM 的 MooncakeStoreConnector 会先查询哪些缓存块存在，再读取可复用的部分，查询阶段的未命中不会计入 `Get`。命中率应从推理引擎获取，例如 vLLM 使用 KV Connector 时，`vllm:external_prefix_cache_hits_total` 除以 `vllm:external_prefix_cache_queries_total` 即为外部前缀缓存命中率。两个指标都按 token 统计，分母不含本地缓存已命中的 token。
 
-这些数据均由 CacheRuntimeClass 中配置的 ReportSummary 脚本采集上报，Fluid 只做透传，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
+Fluid 根据 CacheRuntimeClass 中配置的 ReportSummary 脚本的输出更新这些字段，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
 
 ## 常见问题
 

@@ -420,7 +420,7 @@ $ kubectl get dataset mooncake-demo -o yaml
 ```yaml
   cacheStates:
     cacheCapacity: 2.00GiB
-    cacheHitRatio: "0"
+    cacheHitRatio: ""
     cached: 4.00MiB
     cachedPercentage: "0.2"
     fileNum: "1"
@@ -436,12 +436,12 @@ $ kubectl get dataset mooncake-demo -o yaml
 
 `cached: 4.00MiB` matches the 4 MiB written above, and `fileNum: 1` corresponds to the single key. `cacheCapacity: 2.00GiB` comes from the 1Gi `tieredStore` quota on each of the two workers.
 
-The remaining two fields need to be read in the context of having no UFS:
+Two fields need further explanation:
 
 - `ufsTotal` normally reports the total data size in the underlying storage. Mooncake has no UFS, so the example image's `reportSummary.sh` fills the field with the total cache capacity instead (`UFS_TOTAL="$CACHE_CAPACITY"` in the script), which is why it equals `cacheCapacity`. This is a choice made by the script, not an anomaly.
-- `cacheHitRatio` is approximated by the script from the master's `Get` request success rate. Note that `Requests (Success/Total per sec)` in the master's `/metrics/summary` is a **per-second instantaneous rate**, not a cumulative counter, so if no Get is in flight when the script samples, it reads `0.00/0.00` — which is why this field usually shows `0`. It reflects request success rate at the sampling instant, not a strict cache hit ratio.
+- `cacheHitRatio` is empty because the example script does not report it. The master's `Get` success rate cannot stand in for the KV cache hit ratio: vLLM's MooncakeStoreConnector, for example, first checks which blocks exist and then fetches the reusable ones, so misses found during the lookup are not counted in `Get`. Read the hit ratio from the inference engine instead. With a vLLM KV connector, for example, `vllm:external_prefix_cache_hits_total` divided by `vllm:external_prefix_cache_queries_total` is the external prefix cache hit ratio. Both counters are in tokens, and the denominator excludes tokens already hit in the local cache.
 
-All of these values are collected and reported by the ReportSummary script configured in the CacheRuntimeClass; Fluid only passes them through. For the meaning of each field and the required output format, see the [Generic Cache System Integration Guide](../../dev/generic_cache_runtime_integration.md).
+Fluid updates these fields from the output of the ReportSummary script configured in the CacheRuntimeClass. For the meaning of each field and the required output format, see the [Generic Cache System Integration Guide](../../dev/generic_cache_runtime_integration.md).
 
 ## FAQ
 
