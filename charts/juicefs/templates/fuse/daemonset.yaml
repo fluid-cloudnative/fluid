@@ -82,7 +82,7 @@ spec:
           resources:
             {{ toYaml .Values.fuse.resources | trim | nindent 12  }}
           {{- end }}
-          command: ["sh", "/root/script/script.sh"]
+          command: ["bash", "/root/script/script.sh"]
           env:
           - name: JFS_FOREGROUND
             value: "1"
