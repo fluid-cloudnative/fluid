@@ -38,8 +38,8 @@ Fluid does not publish a Mooncake image. This example uses a demo image built fr
 The build context for that image lives in this repository under [`samples/mooncake/docker`](../../../../samples/mooncake/docker), so you can build an equivalent image yourself:
 
 ```shell
-$ docker build -t <your-registry>/mooncake:v3 samples/mooncake/docker
-$ docker push <your-registry>/mooncake:v3
+$ docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
+$ docker push <your-registry>/mooncake:v4
 ```
 
 Note that `apt-get` and `pip` resolve to whatever versions are current at build time, so a fresh build produces a functionally equivalent image, not a bit-for-bit reproduction of the digest below.
@@ -47,13 +47,13 @@ Note that `apt-get` and `pip` resolve to whatever versions are current at build 
 **Building your own image and substituting it in the manifests below is the recommended path.** For convenience, a prebuilt copy is also available, pinned to an immutable digest so this example keeps working even if the tag is moved:
 
 ```
-btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 An Alibaba Cloud mirror is available for networks in mainland China. It is a copy of the same manifest, so it carries the identical digest:
 
 ```
-crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 > Note: both registries are personal accounts belonging to the author of this example, not project-controlled infrastructure, and they carry no availability guarantee. Treat them as a convenience for trying the example out, and build from `samples/mooncake/docker` for anything beyond that.
@@ -89,7 +89,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: master
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -122,7 +122,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: worker
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -267,7 +267,7 @@ spec:
   nodeName: fluid-mooncake-worker2
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:
@@ -365,7 +365,7 @@ spec:
   nodeName: fluid-mooncake-worker
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:

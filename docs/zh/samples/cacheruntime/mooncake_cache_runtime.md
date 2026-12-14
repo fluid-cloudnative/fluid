@@ -38,8 +38,8 @@ Fluid 并不发布 Mooncake 镜像。本示例使用的是一个演示镜像，�
 该镜像的构建上下文已随本仓库提供，位于 [`samples/mooncake/docker`](../../../../samples/mooncake/docker)，你可以据此构建等价镜像：
 
 ```shell
-$ docker build -t <your-registry>/mooncake:v3 samples/mooncake/docker
-$ docker push <your-registry>/mooncake:v3
+$ docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
+$ docker push <your-registry>/mooncake:v4
 ```
 
 注意 `apt-get` 和 `pip` 在构建时拉取的都是当时的最新版本，因此重新构建得到的是功能等价的镜像，并不能字节级复现下面的摘要。
@@ -47,13 +47,13 @@ $ docker push <your-registry>/mooncake:v3
 **推荐的做法是自行构建镜像，并替换下文各处清单中的镜像地址。** 为方便试用，也提供了一份预构建镜像，并固定到不可变的镜像摘要，这样即使标签被覆盖，本示例仍然可用：
 
 ```
-btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 国内网络环境下也可使用阿里云镜像。它是同一 manifest 的副本，摘要与上面完全相同：
 
 ```
-crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 > 注意：以上两个仓库均为本示例作者的个人账号，并非项目管控的基础设施，不提供任何可用性保证。它们仅用于快速试用本示例；正式使用请基于 `samples/mooncake/docker` 自行构建。
@@ -89,7 +89,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: master
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -122,7 +122,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: worker
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -267,7 +267,7 @@ spec:
   nodeName: fluid-mooncake-worker2
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:
@@ -365,7 +365,7 @@ spec:
   nodeName: fluid-mooncake-worker
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:
