@@ -443,6 +443,87 @@ The remaining two fields need to be read in the context of having no UFS:
 
 All of these values are collected and reported by the ReportSummary script configured in the CacheRuntimeClass; Fluid only passes them through. For the meaning of each field and the required output format, see the [Generic Cache System Integration Guide](../../dev/generic_cache_runtime_integration.md).
 
+### Viewing per-worker cache usage with Prometheus (optional)
+
+The Dataset's `status.cacheStates` only has totals for the whole cache cluster. If your cluster has a Prometheus instance managed by the [Prometheus Operator](https://prometheus-operator.dev/), you can use it to scrape the master's `metrics` port and see the cache capacity and usage of each worker.
+
+The native Mooncake metrics used here are reported per segment and have no worker label. The PodMonitor below extracts a `worker` label from the segment name, and the PrometheusRule uses it to compute the capacity and usage of each worker.
+
+Before creating them, make sure that:
+
+- Prometheus selects both resources. With the default kube-prometheus-stack configuration, add `release: <Helm release name>` to `metadata.labels` on both.
+- There is a single master, scraped only by this PodMonitor.
+- The PodMonitor's `namespace`, selector and `regex` match your CacheRuntime, if you changed its name or namespace. The demo image only supports the `cluster.local` cluster domain.
+
+```shell
+$ cat<<'EOF' >mooncake-worker-metrics.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: mooncake-demo-master
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      cacheruntime.fluid.io/component-name: mooncake-demo-master
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      metricRelabelings:
+        - sourceLabels: [segment]
+          regex: '(mooncake-demo-worker-[0-9]+)\.svc-mooncake-demo-worker\.default\.svc\.cluster\.local:[0-9]+'
+          targetLabel: worker
+          replacement: $1
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mooncake-worker-cache
+  namespace: default
+spec:
+  groups:
+    - name: mooncake-worker-cache
+      rules:
+        - record: mooncake:worker_cache_capacity_bytes
+          expr: |
+            sum by (namespace, pod, worker) (segment_total_capacity_bytes{worker!=""} > 0)
+            and
+            count by (namespace, pod, worker) (segment_total_capacity_bytes{worker!=""} > 0) == 1
+        - record: mooncake:worker_cache_used_bytes
+          expr: |
+            (
+              sum by (namespace, pod, worker) (
+                segment_allocated_bytes{worker!=""} and segment_total_capacity_bytes{worker!=""} > 0
+              )
+              or
+              mooncake:worker_cache_capacity_bytes * 0
+            )
+            and
+            mooncake:worker_cache_capacity_bytes
+EOF
+
+$ kubectl apply -f mooncake-worker-metrics.yaml
+podmonitor.monitoring.coreos.com/mooncake-demo-master created
+prometheusrule.monitoring.coreos.com/mooncake-worker-cache created
+```
+
+Wait about a minute, then run the query. The 4 MiB written above is on one of the workers:
+
+```shell
+$ promtool query instant http://<prometheus-address>:9090 'mooncake:worker_cache_used_bytes'
+mooncake:worker_cache_used_bytes{namespace="default", pod="mooncake-demo-master-0", worker="mooncake-demo-worker-0"} => 4194304 @[1797218812.196]
+mooncake:worker_cache_used_bytes{namespace="default", pod="mooncake-demo-master-0", worker="mooncake-demo-worker-1"} => 0 @[1797218812.196]
+```
+
+To get the usage of each worker as a percentage:
+
+```promql
+100 * mooncake:worker_cache_used_bytes / mooncake:worker_cache_capacity_bytes
+```
+
+> Note: a worker that has never stored any data shows a usage of 0. During a restart, the rules omit the worker from any evaluation that sees a capacity above 0 for both its old and new segments. These values come from the master's records and do not tell you whether a worker is online.
+
 ## FAQ
 
 ### An application pod is stuck in ContainerCreating
@@ -474,4 +555,10 @@ $ kubectl delete -f mooncake-client-2.yaml
 $ kubectl delete -f mooncake-client.yaml
 $ kubectl delete -f mooncake-dataset-runtime.yaml
 $ kubectl delete -f mooncake-cacheruntimeclass.yaml
+```
+
+If you set up the Prometheus monitoring, also run:
+
+```shell
+$ kubectl delete -f mooncake-worker-metrics.yaml
 ```
