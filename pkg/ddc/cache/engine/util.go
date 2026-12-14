@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"github.com/fluid-cloudnative/fluid/pkg/common"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
@@ -33,6 +34,11 @@ const (
 	prefixSecretVolumeLength = len(secretVolumeNamePrefix)
 	hashSuffixLength         = 8
 	truncatedSecretMaxLength = secretMaxTotalLength - prefixSecretVolumeLength - hashSuffixLength
+
+	// dottedSecretVolumeNamePrefix is used when the legacy name would contain dots.
+	// It is not a prefix of secretVolumeNamePrefix (nor the reverse), so the
+	// sanitized names can never collide with the legacy names.
+	dottedSecretVolumeNamePrefix = "cache-mnt-sec-"
 )
 
 // GetComponentServiceName gets the component service name.
@@ -86,6 +92,20 @@ func (e *CacheEngine) getRuntimeClassExtraConfigMapVolumeName(name string) strin
 
 // getSecretVolumeName generates the volume name for a secret mount
 func getSecretVolumeName(name string) string {
+	volumeName := legacySecretVolumeName(name)
+	// A secret name is a DNS-1123 subdomain and may contain dots, but a volume
+	// name must be a DNS-1123 label. Keep every name that is already valid
+	// (including long names whose dots were truncated away) and only rename
+	// the invalid ones: replace the dots and hash the original name.
+	if strings.Contains(volumeName, ".") {
+		return hashedSecretVolumeName(dottedSecretVolumeNamePrefix, strings.ReplaceAll(name, ".", "-"), name)
+	}
+	return volumeName
+}
+
+// legacySecretVolumeName is the original naming scheme, kept unchanged so that
+// existing volume names stay stable.
+func legacySecretVolumeName(name string) string {
 	fullName := fmt.Sprintf("%s%s", secretVolumeNamePrefix, name)
 	// check volume name length
 	if len(fullName) <= validation.DNS1035LabelMaxLength {
@@ -93,20 +113,21 @@ func getSecretVolumeName(name string) string {
 	}
 
 	// Case 2: Long name - truncate + hash (fallback)
-	// Step 1: Truncate secret to 36 chars
-	truncatedName := name
-	if len(truncatedName) > truncatedSecretMaxLength {
-		truncatedName = truncatedName[:truncatedSecretMaxLength]
+	return hashedSecretVolumeName(secretVolumeNamePrefix, name, name)
+}
+
+// hashedSecretVolumeName returns prefix + base truncated to fit the 63-char limit
+// + an 8-char SHA-256 hash of the ORIGINAL secret name (prevents collisions).
+func hashedSecretVolumeName(prefix, base, original string) string {
+	maxBaseLength := secretMaxTotalLength - len(prefix) - hashSuffixLength
+	if len(base) > maxBaseLength {
+		base = base[:maxBaseLength]
 	}
 
-	// Step 2: Generate 8-char SHA-256 hash of the ORIGINAL secret name (prevents collisions)
-	hash := sha256.Sum256([]byte(name))
+	hash := sha256.Sum256([]byte(original))
 	shortHash := hex.EncodeToString(hash[:])[:hashSuffixLength]
 
-	// Step 3: Combine to exact 63 chars
-	volumeName := secretVolumeNamePrefix + truncatedName + shortHash
-
-	return volumeName
+	return prefix + base + shortHash
 }
 
 // getSecretMountPath generates the base mount path for a secret in the container
