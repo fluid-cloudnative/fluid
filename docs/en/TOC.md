@@ -24,6 +24,8 @@
     - [CacheRuntime Data Operations](samples/cacheruntime/cacheruntime_data_operations.md)
     - [Use Curvine as CacheRuntime for Data Caching](samples/cacheruntime/curvine_cache_runtime.md)
     - [Deploy Mooncake with CacheRuntime](samples/cacheruntime/mooncake_cache_runtime.md)
+    - [Accelerate vLLM Inference with Mooncake CacheRuntime and LMCache](samples/cacheruntime/vllm_lmcache_with_mooncake.md)
+    - [Accelerate vLLM Inference with Mooncake CacheRuntime and LMCache over RDMA](samples/cacheruntime/vllm_lmcache_with_mooncake_rdma.md)
     - [Cache Runtime Manually Scaling](samples/dataset_scaling.md)
     - [Automatic Cleanup Data Operation](samples/automatic_clean_up_data_operation.md)
   + Security
