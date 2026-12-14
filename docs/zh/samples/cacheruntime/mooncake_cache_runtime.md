@@ -42,7 +42,7 @@ $ docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
 $ docker push <your-registry>/mooncake:v4
 ```
 
-注意 `apt-get` 和 `pip` 在构建时拉取的都是当时的最新版本，因此重新构建得到的是功能等价的镜像，并不能字节级复现下面的摘要。
+注意 Python 依赖已锁定版本和哈希，但 `apt-get` 安装的是构建时的最新版本，因此重新构建得到的是功能等价的镜像，并不能字节级复现下面的摘要。
 
 **推荐的做法是自行构建镜像，并替换下文各处清单中的镜像地址。** 为方便试用，也提供了一份预构建镜像，并固定到不可变的镜像摘要，这样即使标签被覆盖，本示例仍然可用：
 

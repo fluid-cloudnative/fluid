@@ -42,7 +42,7 @@ $ docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
 $ docker push <your-registry>/mooncake:v4
 ```
 
-Note that `apt-get` and `pip` resolve to whatever versions are current at build time, so a fresh build produces a functionally equivalent image, not a bit-for-bit reproduction of the digest below.
+Note that the Python dependencies are pinned by version and hash, but `apt-get` installs whatever versions are current at build time, so a fresh build produces a functionally equivalent image, not a bit-for-bit reproduction of the digest below.
 
 **Building your own image and substituting it in the manifests below is the recommended path.** For convenience, a prebuilt copy is also available, pinned to an immutable digest so this example keeps working even if the tag is moved:
 
