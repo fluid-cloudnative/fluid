@@ -198,5 +198,4 @@ func handle() {
 		setupLog.Error(err, "start webhook handler failed")
 		os.Exit(1)
 	}
-
 }
