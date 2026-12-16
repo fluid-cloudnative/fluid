@@ -41,6 +41,7 @@ import (
 	"github.com/fluid-cloudnative/fluid/pkg/controllers"
 	"github.com/fluid-cloudnative/fluid/pkg/ctrl/watch"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
+	"github.com/fluid-cloudnative/fluid/pkg/utils/discovery"
 	fluidwebhook "github.com/fluid-cloudnative/fluid/pkg/webhook"
 	"github.com/fluid-cloudnative/fluid/pkg/webhook/handler"
 	"github.com/fluid-cloudnative/fluid/pkg/webhook/plugins"
@@ -167,7 +168,19 @@ func handle() {
 		os.Exit(1)
 	}
 
-	// register admission handlers
+	// Register the runtime informers the admission path reads through the cached client, but
+	// only for the runtime CRDs installed in the cluster: an informer can only be registered
+	// for a kind the API server serves, a missing CRD fails with "no matches for kind".
+	installedRuntimes := discovery.GetFluidDiscovery().InstalledRuntimeObjects(setupLog)
+
+	cacheReady, err := registerWebhookInformers(context.Background(), mgr.GetCache(), installedRuntimes)
+	if err != nil {
+		setupLog.Error(err, "register webhook informers failed")
+		os.Exit(1)
+	}
+
+	// Readiness (AddReadyzCheck below) keeps admission traffic away until the informers
+	// have synced, so the handlers do not need to gate incoming requests themselves.
 	handler.Register(mgr, setupLog)
 
 	// register pod mutating handlers
@@ -179,11 +192,6 @@ func handle() {
 
 	setupLog.Info("Register Handler")
 
-	cacheReady, err := registerWebhookInformers(context.Background(), mgr.GetCache())
-	if err != nil {
-		setupLog.Error(err, "register webhook informers failed")
-		os.Exit(1)
-	}
 	if err := mgr.AddReadyzCheck("cache-sync", cacheReady); err != nil {
 		setupLog.Error(err, "register cache readiness check failed")
 		os.Exit(1)

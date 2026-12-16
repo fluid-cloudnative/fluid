@@ -16,9 +16,10 @@ import (
 )
 
 // registerWebhookInformers must run before the manager starts so that its cache
-// starts list/watch for required resources before the first admission request.
-// Runtime informers are created on demand and do not gate startup readiness.
-func registerWebhookInformers(ctx context.Context, c cache.Informers) (healthz.Checker, error) {
+// starts the required informers concurrently during startup.
+// runtimeObjects carries the informers that may only be registered when their CRD is
+// installed (see discovery.InstalledRuntimeObjects); core resources are always required.
+func registerWebhookInformers(ctx context.Context, c cache.Informers, runtimeObjects []client.Object) (healthz.Checker, error) {
 	resources := []client.Object{
 		&corev1.PersistentVolumeClaim{},
 		&corev1.PersistentVolume{},
@@ -27,6 +28,7 @@ func registerWebhookInformers(ctx context.Context, c cache.Informers) (healthz.C
 		&datav1alpha1.Dataset{},
 		&admissionregistrationv1.MutatingWebhookConfiguration{},
 	}
+	resources = append(resources, runtimeObjects...)
 	type namedInformer struct {
 		name     string
 		informer cache.Informer
