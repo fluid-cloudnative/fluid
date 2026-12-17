@@ -34,9 +34,6 @@ import (
 func TestWebhookReadinessAndAdmission(t *testing.T) {
 	assets := os.Getenv("KUBEBUILDER_ASSETS")
 	if assets == "" {
-		assets = "/usr/local/kubebuilder/bin"
-	}
-	if _, err := os.Stat(filepath.Join(assets, "kube-apiserver")); os.IsNotExist(err) {
 		t.Skip("set KUBEBUILDER_ASSETS to run the webhook integration test")
 	}
 	crds := "../../../charts/fluid/fluid/crds"
