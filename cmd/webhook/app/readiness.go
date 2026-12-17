@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
+	"github.com/fluid-cloudnative/fluid/pkg/common"
 )
 
 // registerWebhookInformers must run before the manager starts so that its cache
@@ -52,4 +54,27 @@ func registerWebhookInformers(ctx context.Context, c cache.Informers, runtimeObj
 		}
 		return nil
 	}, nil
+}
+
+func webhookCABundleReady(reader client.Reader, cacheReady healthz.Checker, expected []byte) healthz.Checker {
+	return func(req *http.Request) error {
+		// A cached Get can wait for initial sync. Keep the probe non-blocking
+		// until the informer cache is ready.
+		if err := cacheReady(req); err != nil {
+			return err
+		}
+		var configuration admissionregistrationv1.MutatingWebhookConfiguration
+		if err := reader.Get(req.Context(), client.ObjectKey{Name: common.WebhookName}, &configuration); err != nil {
+			return fmt.Errorf("read webhook configuration for CA readiness: %w", err)
+		}
+		if len(configuration.Webhooks) == 0 {
+			return fmt.Errorf("no webhook entries in configuration %q", configuration.Name)
+		}
+		for _, webhook := range configuration.Webhooks {
+			if !bytes.Equal(webhook.ClientConfig.CABundle, expected) {
+				return fmt.Errorf("CA bundle for webhook %q does not match the serving certificate CA", webhook.Name)
+			}
+		}
+		return nil
+	}
 }

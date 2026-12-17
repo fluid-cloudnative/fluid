@@ -196,6 +196,10 @@ func handle() {
 		setupLog.Error(err, "register cache readiness check failed")
 		os.Exit(1)
 	}
+	if err := mgr.AddReadyzCheck("ca-bundle", webhookCABundleReady(mgr.GetClient(), cacheReady, caCert)); err != nil {
+		setupLog.Error(err, "register CA bundle readiness check failed")
+		os.Exit(1)
+	}
 	if err := mgr.AddReadyzCheck("webhook", mgr.GetWebhookServer().StartedChecker()); err != nil {
 		setupLog.Error(err, "register webhook readiness check failed")
 		os.Exit(1)
