@@ -50,20 +50,8 @@ OSS_EMULATOR_IMG ?= ${IMG_REPO}/oss-emulator
 OSS_EMULATOR_VERSION ?= e2e
 
 # Dockerfile paths
-DATASET_DOCKERFILE ?= docker/Dockerfile.dataset
-APPLICATION_DOCKERFILE ?= docker/Dockerfile.application
-ALLUXIORUNTIME_DOCKERFILE ?= docker/Dockerfile.alluxioruntime
-JINDORUNTIME_DOCKERFILE ?= docker/Dockerfile.jindoruntime
-JUICEFSRUNTIME_DOCKERFILE ?= docker/Dockerfile.juicefsruntime
-THINRUNTIME_DOCKERFILE ?= docker/Dockerfile.thinruntime
-CACHERUNTIME_DOCKERFILE ?= docker/Dockerfile.cacheruntime
-EFCRUNTIME_DOCKERFILE ?= docker/Dockerfile.efcruntime
-VINEYARDRUNTIME_DOCKERFILE ?= docker/Dockerfile.vineyardruntime
-CSI_DOCKERFILE ?= docker/Dockerfile.csi
+DOCKERFILE ?= docker/Dockerfile
 INIT_USERS_DOCKERFILE ?= charts/alluxio/docker/init-users
-WEBHOOK_DOCKERFILE ?= docker/Dockerfile.webhook
-CRD_UPGRADER_DOCKERFILE ?= docker/Dockerfile.crds
-PREFETCHER_DOCKERFILE ?= docker/Dockerfile.fileprefetch
 OSS_EMULATOR_DOCKERFILE ?= test/gha-e2e/jindo/oss-emulator/Dockerfile
 
 # Binary paths
@@ -261,43 +249,43 @@ application-controller-build:
 # Build the docker image
 .PHONY: docker-build-dataset-controller
 docker-build-dataset-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DATASET_DOCKERFILE} -t ${DATASET_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target dataset -t ${DATASET_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-application-controller
 docker-build-application-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${APPLICATION_DOCKERFILE} -t ${APPLICATION_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target application -t ${APPLICATION_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-alluxioruntime-controller
 docker-build-alluxioruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${ALLUXIORUNTIME_DOCKERFILE} -t ${ALLUXIORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target alluxioruntime -t ${ALLUXIORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-jindoruntime-controller
 docker-build-jindoruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${JINDORUNTIME_DOCKERFILE} -t ${JINDORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target jindoruntime -t ${JINDORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-juicefsruntime-controller
 docker-build-juicefsruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${JUICEFSRUNTIME_DOCKERFILE} -t ${JUICEFSRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target juicefsruntime -t ${JUICEFSRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-thinruntime-controller
 docker-build-thinruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${THINRUNTIME_DOCKERFILE} -t ${THINRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target thinruntime -t ${THINRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-cacheruntime-controller
 docker-build-cacheruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${CACHERUNTIME_DOCKERFILE} -t ${CACHERUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target cacheruntime -t ${CACHERUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-efcruntime-controller
 docker-build-efcruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${EFCRUNTIME_DOCKERFILE} -t ${EFCRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target efcruntime -t ${EFCRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-vineyardruntime-controller
 docker-build-vineyardruntime-controller:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${VINEYARDRUNTIME_DOCKERFILE} -t ${VINEYARDRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} ${DOCKER_BUILD_ARGS} . -f ${DOCKERFILE} --target vineyardruntime -t ${VINEYARDRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-csi
 docker-build-csi:
-	docker build ${DOCKER_NO_CACHE_OPTION} . -f ${CSI_DOCKERFILE} -t ${CSI_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target csi -t ${CSI_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-init-users
 docker-build-init-users:
@@ -305,15 +293,15 @@ docker-build-init-users:
 
 .PHONY: docker-build-webhook
 docker-build-webhook:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${WEBHOOK_DOCKERFILE} -t ${WEBHOOK_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${DOCKERFILE} --target webhook -t ${WEBHOOK_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-crd-upgrader
 docker-build-crd-upgrader:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${CRD_UPGRADER_DOCKERFILE} -t ${CRD_UPGRADER_IMG}:${GIT_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${DOCKERFILE} --target crds -t ${CRD_UPGRADER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-build-prefetcher
 docker-build-prefetcher:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${PREFETCHER_DOCKERFILE} -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f docker/Dockerfile.fileprefetch -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
 
 .PHONY: docker-build-oss-emulator
 docker-build-oss-emulator:
@@ -383,44 +371,44 @@ docker-push-oss-emulator: docker-build-oss-emulator
 # Buildx and push the docker image
 .PHONY: docker-buildx-push-dataset-controller
 docker-buildx-push-dataset-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DATASET_DOCKERFILE} -t ${DATASET_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target dataset -t ${DATASET_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-application-controller
 docker-buildx-push-application-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${APPLICATION_DOCKERFILE} -t ${APPLICATION_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target application -t ${APPLICATION_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-alluxioruntime-controller
 docker-buildx-push-alluxioruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${ALLUXIORUNTIME_DOCKERFILE} -t ${ALLUXIORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target alluxioruntime -t ${ALLUXIORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-jindoruntime-controller
 docker-buildx-push-jindoruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${JINDORUNTIME_DOCKERFILE} -t ${JINDORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target jindoruntime -t ${JINDORUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-juicefsruntime-controller
 docker-buildx-push-juicefsruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${JUICEFSRUNTIME_DOCKERFILE} -t ${JUICEFSRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target juicefsruntime -t ${JUICEFSRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-thinruntime-controller
 docker-buildx-push-thinruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${THINRUNTIME_DOCKERFILE} -t ${THINRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target thinruntime -t ${THINRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-cacheruntime-controller
 docker-buildx-push-cacheruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${CACHERUNTIME_DOCKERFILE} -t ${CACHERUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target cacheruntime -t ${CACHERUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 
 .PHONY: docker-buildx-push-efcruntime-controller
 docker-buildx-push-efcruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${EFCRUNTIME_DOCKERFILE} -t ${EFCRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target efcruntime -t ${EFCRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-vineyardruntime-controller
 docker-buildx-push-vineyardruntime-controller:
-	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${VINEYARDRUNTIME_DOCKERFILE} -t ${VINEYARDRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
+	docker buildx build --push ${DOCKER_BUILD_ARGS} --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target vineyardruntime -t ${VINEYARDRUNTIME_CONTROLLER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-csi
 docker-buildx-push-csi: generate fmt vet
-	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${CSI_DOCKERFILE} -t ${CSI_IMG}:${GIT_VERSION}
+	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target csi -t ${CSI_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-init-users
 docker-buildx-push-init-users:
@@ -428,15 +416,15 @@ docker-buildx-push-init-users:
 
 .PHONY: docker-buildx-push-webhook
 docker-buildx-push-webhook:
-	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${WEBHOOK_DOCKERFILE} -t ${WEBHOOK_IMG}:${GIT_VERSION}
+	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target webhook -t ${WEBHOOK_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-crd-upgrader
 docker-buildx-push-crd-upgrader:
-	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${CRD_UPGRADER_DOCKERFILE} -t ${CRD_UPGRADER_IMG}:${GIT_VERSION}
+	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${DOCKERFILE} --target crds -t ${CRD_UPGRADER_IMG}:${GIT_VERSION}
 
 .PHONY: docker-buildx-push-prefetcher
 docker-buildx-push-crd-prefetcher:
-	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${PREFETCHER_DOCKERFILE} -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
+	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f docker/Dockerfile.fileprefetch -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
 
 .PHONY: docker-buildx-push-oss-emulator
 docker-buildx-push-oss-emulator:
