@@ -100,21 +100,21 @@ func (ns *nodeServer) NodePublishVolume(ctx context.Context, req *csi.NodePublis
 
 	glog.Infof("NodePublishVolume: start mounting staging path to %v", targetPath)
 	// 0. check if read only
-	readOnly := false
+	readOnly := req.GetReadonly()
 	if req.GetVolumeCapability() == nil {
 		glog.Infoln("NodePublishVolume: found volume capability is nil")
 	} else {
 		mode := req.GetVolumeCapability().GetAccessMode().GetMode()
-		if mode == csi.VolumeCapability_AccessMode_MULTI_NODE_READER_ONLY {
+		if mode == csi.VolumeCapability_AccessMode_MULTI_NODE_READER_ONLY ||
+			mode == csi.VolumeCapability_AccessMode_SINGLE_NODE_READER_ONLY {
 			readOnly = true
-			glog.Infof("NodePublishVolume: set the mount option readonly=%v", readOnly)
 		}
+	}
+	if readOnly {
+		glog.Infof("NodePublishVolume: set the mount option readonly=%v", readOnly)
 	}
 
 	// mountOptions := req.GetVolumeCapability().GetMount().GetMountFlags()
-	// if req.GetReadonly() {
-	// 	mountOptions = append(mountOptions, "ro")
-	// }
 
 	/*
 	   https://docs.alluxio.io/os/user/edge/en/api/POSIX-API.html
