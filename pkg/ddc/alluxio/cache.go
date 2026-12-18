@@ -91,7 +91,12 @@ func (e AlluxioEngine) patchDatasetStatus(dataset *v1alpha1.Dataset, states *cac
 	usedInBytes, _ := utils.FromHumanSize(states.cached)
 	ufsTotalInBytes, _ := utils.FromHumanSize(dataset.Status.UfsTotal)
 
-	states.cachedPercentage = fmt.Sprintf(cachedPercentageFormat, float64(usedInBytes)/float64(ufsTotalInBytes)*100.0)
+	// an empty UFS has UfsTotal "0.00B"; avoid reporting "NaN%" or "+Inf%"
+	percentage := 0.0
+	if ufsTotalInBytes != 0 {
+		percentage = float64(usedInBytes) / float64(ufsTotalInBytes) * 100.0
+	}
+	states.cachedPercentage = fmt.Sprintf(cachedPercentageFormat, percentage)
 
 }
 
