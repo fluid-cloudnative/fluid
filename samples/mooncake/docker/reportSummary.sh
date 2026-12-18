@@ -28,12 +28,10 @@ CACHE_CAPACITY=$(normalize_unit "$CAPACITY_RAW")
 # Report the number of keys as fileNum.
 FILE_NUM=$(echo "$RAW" | grep -oE 'Keys: [0-9]+' | grep -oE '[0-9]+' || echo "0")
 
-# Approximate the hit ratio with the success rate of Get requests.
-GET_STATS=$(echo "$RAW" | grep -oE 'Get=[0-9.]+/[0-9.]+' || echo "Get=0.00/0.00")
-GET_SUCCESS=$(echo "$GET_STATS" | cut -d= -f2 | cut -d/ -f1)
-GET_TOTAL=$(echo "$GET_STATS" | cut -d/ -f2)
-HIT_RATIO=$(awk -v s="$GET_SUCCESS" -v t="$GET_TOTAL" \
-  'BEGIN{ if (t>0) printf "%.0f", (s/t*100); else print "0" }')
+# cacheHitRatio is deliberately not reported. The master's Get success rate is
+# not the KV cache hit ratio: clients may check whether keys exist before
+# fetching them, and misses found by that lookup are not counted in Get. Read
+# the hit ratio from the inference engine.
 
 # Mooncake has no underlying storage, so report the cache capacity as ufsTotal.
 UFS_TOTAL="$CACHE_CAPACITY"
@@ -43,7 +41,6 @@ cat <<JSON
   "cached": "$CACHED",
   "cachedPercentage": "$PERCENT_RAW",
   "cacheCapacity": "$CACHE_CAPACITY",
-  "cacheHitRatio": "$HIT_RATIO",
   "fileNum": "$FILE_NUM",
   "ufsTotal": "$UFS_TOTAL"
 }

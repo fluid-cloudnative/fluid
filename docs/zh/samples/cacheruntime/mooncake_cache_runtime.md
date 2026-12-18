@@ -38,22 +38,22 @@ Fluid 并不发布 Mooncake 镜像。本示例使用的是一个演示镜像，�
 该镜像的构建上下文已随本仓库提供，位于 [`samples/mooncake/docker`](../../../../samples/mooncake/docker)，你可以据此构建等价镜像：
 
 ```shell
-$ docker build -t <your-registry>/mooncake:v3 samples/mooncake/docker
-$ docker push <your-registry>/mooncake:v3
+$ docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
+$ docker push <your-registry>/mooncake:v4
 ```
 
-注意 `apt-get` 和 `pip` 在构建时拉取的都是当时的最新版本，因此重新构建得到的是功能等价的镜像，并不能字节级复现下面的摘要。
+注意 Python 依赖已锁定版本和哈希，但 `apt-get` 安装的是构建时的最新版本，因此重新构建得到的是功能等价的镜像，并不能字节级复现下面的摘要。
 
 **推荐的做法是自行构建镜像，并替换下文各处清单中的镜像地址。** 为方便试用，也提供了一份预构建镜像，并固定到不可变的镜像摘要，这样即使标签被覆盖，本示例仍然可用：
 
 ```
-btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 国内网络环境下也可使用阿里云镜像。它是同一 manifest 的副本，摘要与上面完全相同：
 
 ```
-crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+crpi-4hkqof7tc9brc6d5.cn-hongkong.personal.cr.aliyuncs.com/mooncake1314/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
 ```
 
 > 注意：以上两个仓库均为本示例作者的个人账号，并非项目管控的基础设施，不提供任何可用性保证。它们仅用于快速试用本示例；正式使用请基于 `samples/mooncake/docker` 自行构建。
@@ -89,7 +89,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: master
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -122,7 +122,7 @@ topology:
         restartPolicy: Always
         containers:
           - name: worker
-            image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+            image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
             command:
               - /custom-entrypoint.sh
             args:
@@ -267,7 +267,7 @@ spec:
   nodeName: fluid-mooncake-worker2
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:
@@ -365,7 +365,7 @@ spec:
   nodeName: fluid-mooncake-worker
   containers:
     - name: client
-      image: btxu/mooncake:v3@sha256:067614b70d25b496e3edc3480747d558ee8a364ef47a67f669f5d96ca5098552
+      image: btxu/mooncake:v4@sha256:91859f32aad9071075a388b4ce1ec2c77fcd67ddc18d1c64cc77b99e2ffbc551
       imagePullPolicy: IfNotPresent
       command: ["sleep", "infinity"]
       env:
@@ -420,7 +420,7 @@ $ kubectl get dataset mooncake-demo -o yaml
 ```yaml
   cacheStates:
     cacheCapacity: 2.00GiB
-    cacheHitRatio: "0"
+    cacheHitRatio: ""
     cached: 4.00MiB
     cachedPercentage: "0.2"
     fileNum: "1"
@@ -436,12 +436,12 @@ $ kubectl get dataset mooncake-demo -o yaml
 
 `cached: 4.00MiB` 与上文写入的 4 MiB 数据一致，`fileNum: 1` 对应写入的一个 key。`cacheCapacity: 2.00GiB` 则来自两个 worker 各 1Gi 的 `tieredStore` 配额。
 
-其余两个字段需要结合无 UFS 的场景理解：
+以下两个字段需要特别说明：
 
 - `ufsTotal` 在其他 Runtime 中表示底层存储的数据总量。Mooncake 没有 UFS，示例镜像的 `reportSummary.sh` 直接用缓存总容量填充该字段（脚本中即 `UFS_TOTAL="$CACHE_CAPACITY"`），因此它与 `cacheCapacity` 相等。这是脚本的上报选择，不是异常。
-- `cacheHitRatio` 由脚本从 master 的 `Get` 请求成功率近似估算。注意 master `/metrics/summary` 中的 `Requests (Success/Total per sec)` 是**每秒瞬时速率**而非累计计数，采样时若没有正在进行的 Get 请求，读到的就是 `0.00/0.00`，因此该字段通常显示为 `0`。它反映的是采样瞬间的请求成功率，并不是严格意义上的缓存命中率。
+- `cacheHitRatio` 为空，因为示例脚本不上报该字段。master 的 `Get` 成功率不能当作 KV Cache 命中率：例如 vLLM 的 MooncakeStoreConnector 会先查询哪些缓存块存在，再读取可复用的部分，查询阶段的未命中不会计入 `Get`。命中率应从推理引擎获取，例如 vLLM 使用 KV Connector 时，`vllm:external_prefix_cache_hits_total` 除以 `vllm:external_prefix_cache_queries_total` 即为外部前缀缓存命中率。两个指标都按 token 统计，分母不含本地缓存已命中的 token。
 
-这些数据均由 CacheRuntimeClass 中配置的 ReportSummary 脚本采集上报，Fluid 只做透传，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
+Fluid 根据 CacheRuntimeClass 中配置的 ReportSummary 脚本的输出更新这些字段，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
 
 ## 常见问题
 
