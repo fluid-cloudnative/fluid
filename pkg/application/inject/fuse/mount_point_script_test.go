@@ -247,6 +247,87 @@ var _ = Describe("Fuse Injector", func() {
 				Expect(err).To(BeNil())
 			})
 		})
+
+		DescribeTable("when injecting mount readiness into init containers",
+			func(sidecarLifecycle *corev1.Lifecycle) {
+				runtimeInfo, err := base.BuildRuntimeInfo("test-pvc", namespace, common.AlluxioRuntime)
+				Expect(err).NotTo(HaveOccurred())
+				datasetRuntimeInfos := map[string]base.RuntimeInfoInterface{"test-pvc": runtimeInfo}
+				scriptMount := corev1.VolumeMount{
+					Name: "check-fluid-mount-ready", MountPath: "/check-fluid-mount-ready.sh",
+					SubPath: "check-fluid-mount-ready.sh", ReadOnly: true,
+				}
+				postStart := &corev1.LifecycleHandler{Exec: &corev1.ExecAction{
+					Command: []string{"bash", "-c", `time "$0" "$@"`, "/check-fluid-mount-ready.sh", "/data", "alluxio"},
+				}}
+
+				for _, enabled := range []string{common.False, common.True} {
+					restartAlways := corev1.ContainerRestartPolicyAlways
+					dataMount := corev1.VolumeMount{Name: "data-volume", MountPath: "/data"}
+					podSpecs := &mutator.MutatingPodSpecs{
+						MetaObj: metav1.ObjectMeta{
+							Name: "test-pod", Namespace: namespace,
+							Labels: map[string]string{common.InjectAppPostStart: enabled},
+						},
+						Volumes: []corev1.Volume{{
+							Name: "data-volume",
+							VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+								ClaimName: "test-pvc",
+							}},
+						}},
+						InitContainers: []corev1.Container{
+							{Name: "regular-init", VolumeMounts: []corev1.VolumeMount{dataMount}},
+							{
+								Name: "sidecar-init", RestartPolicy: &restartAlways,
+								VolumeMounts: []corev1.VolumeMount{dataMount}, Lifecycle: sidecarLifecycle.DeepCopy(),
+							},
+							{Name: "unmounted-init", RestartPolicy: &restartAlways},
+						},
+						Containers: []corev1.Container{{Name: "app-container", VolumeMounts: []corev1.VolumeMount{dataMount}}},
+					}
+
+					err = injector.injectCheckMountReadyScript(podSpecs, datasetRuntimeInfos)
+					Expect(err).NotTo(HaveOccurred())
+
+					// Regular init containers still receive the script, but cannot have lifecycle hooks.
+					regularInit := podSpecs.InitContainers[0]
+					Expect(regularInit.Lifecycle).To(BeNil())
+					Expect(regularInit.RestartPolicy).To(BeNil())
+					Expect(regularInit.VolumeMounts).To(ConsistOf(dataMount, scriptMount))
+
+					sidecarInit := podSpecs.InitContainers[1]
+					Expect(sidecarInit.RestartPolicy).To(Equal(&restartAlways))
+					Expect(sidecarInit.VolumeMounts).To(ConsistOf(dataMount, scriptMount))
+					expectedLifecycle := sidecarLifecycle.DeepCopy()
+					if enabled == common.True {
+						if expectedLifecycle == nil {
+							expectedLifecycle = &corev1.Lifecycle{}
+						}
+						if expectedLifecycle.PostStart == nil {
+							expectedLifecycle.PostStart = postStart
+						}
+					}
+					Expect(sidecarInit.Lifecycle).To(Equal(expectedLifecycle))
+					Expect(podSpecs.InitContainers[2]).To(Equal(corev1.Container{Name: "unmounted-init", RestartPolicy: &restartAlways}))
+
+					app := podSpecs.Containers[0]
+					Expect(app.VolumeMounts).To(ConsistOf(dataMount, scriptMount))
+					if enabled == common.True {
+						Expect(app.Lifecycle).To(Equal(&corev1.Lifecycle{PostStart: postStart}))
+					} else {
+						Expect(app.Lifecycle).To(BeNil())
+					}
+				}
+			},
+			Entry("without existing sidecar hooks", nil),
+			Entry("with an existing sidecar PostStart", &corev1.Lifecycle{
+				PostStart: &corev1.LifecycleHandler{Exec: &corev1.ExecAction{Command: []string{"echo", "existing-poststart"}}},
+			}),
+			Entry("with only a sidecar PreStop", &corev1.Lifecycle{
+				PreStop: &corev1.LifecycleHandler{Exec: &corev1.ExecAction{Command: []string{"echo", "existing-prestop"}}},
+			}),
+		)
+
 	})
 
 	Describe("ensureScriptConfigMapExists", func() {
