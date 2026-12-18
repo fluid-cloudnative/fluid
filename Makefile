@@ -156,7 +156,7 @@ test: generate fmt vet
 # maybe incompatible if more end to end tests are added.
 .PHONY: unit-test
 unit-test: generate fmt vet
-	GO111MODULE=${GO_MODULE} go list ./... | grep -v controller | grep -v e2etest | xargs go test ${CI_TEST_FLAGS} ${LOCAL_FLAGS}
+	GO111MODULE=${GO_MODULE} go list ./... | grep -v controller | grep -v e2etest | FLUID_UNIT_TEST=true xargs go test ${CI_TEST_FLAGS} ${LOCAL_FLAGS}
 
 # Make code, artifacts, dependencies, and CRDs fresh.
 .PHONY: pre-setup
