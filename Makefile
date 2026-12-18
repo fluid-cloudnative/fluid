@@ -52,6 +52,7 @@ OSS_EMULATOR_VERSION ?= e2e
 # Dockerfile paths
 DOCKERFILE ?= docker/Dockerfile
 INIT_USERS_DOCKERFILE ?= charts/alluxio/docker/init-users
+PREFETCHER_DOCKERFILE ?= docker/Dockerfile.fileprefetch
 OSS_EMULATOR_DOCKERFILE ?= test/gha-e2e/jindo/oss-emulator/Dockerfile
 
 # Binary paths
@@ -301,7 +302,7 @@ docker-build-crd-upgrader:
 
 .PHONY: docker-build-prefetcher
 docker-build-prefetcher:
-	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f docker/Dockerfile.fileprefetch -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
+	docker build ${DOCKER_NO_CACHE_OPTION} --build-arg TARGETARCH=${ARCH} . -f ${PREFETCHER_DOCKERFILE} -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
 
 .PHONY: docker-build-oss-emulator
 docker-build-oss-emulator:
@@ -424,7 +425,7 @@ docker-buildx-push-crd-upgrader:
 
 .PHONY: docker-buildx-push-prefetcher
 docker-buildx-push-crd-prefetcher:
-	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f docker/Dockerfile.fileprefetch -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
+	docker buildx build --push --platform ${DOCKER_PLATFORM} ${DOCKER_NO_CACHE_OPTION} . -f ${PREFETCHER_DOCKERFILE} -t ${PREFETCHER_IMAGE}:${PREFETCHER_VERSION}
 
 .PHONY: docker-buildx-push-oss-emulator
 docker-buildx-push-oss-emulator:
