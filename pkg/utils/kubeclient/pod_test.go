@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 
+	"github.com/fluid-cloudnative/fluid/pkg/common"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/fake"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -85,6 +86,36 @@ var _ = Describe("Pod Utilities", func() {
 			}
 			pvcNames := GetPVCNamesFromPod(&pod)
 			Expect(pvcNames).To(Equal(pvcNamesWant))
+		})
+	})
+
+	Describe("GetDatasetsInUseFromPod", func() {
+		podWithAnnotations := func(annotations map[string]string) *corev1.Pod {
+			return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: annotations}}
+		}
+
+		It("should return nil when the pod has no annotations", func() {
+			Expect(GetDatasetsInUseFromPod(podWithAnnotations(nil))).To(BeNil())
+		})
+
+		It("should return nil when the annotation is missing", func() {
+			pod := podWithAnnotations(map[string]string{common.LabelAnnotationDatasets: "demo"})
+			Expect(GetDatasetsInUseFromPod(pod)).To(BeNil())
+		})
+
+		It("should return nil when the annotation is empty", func() {
+			pod := podWithAnnotations(map[string]string{common.LabelAnnotationDatasetsInUse: ""})
+			Expect(GetDatasetsInUseFromPod(pod)).To(BeNil())
+		})
+
+		It("should return a single dataset", func() {
+			pod := podWithAnnotations(map[string]string{common.LabelAnnotationDatasetsInUse: "demo"})
+			Expect(GetDatasetsInUseFromPod(pod)).To(Equal([]string{"demo"}))
+		})
+
+		It("should split, trim and drop empty entries", func() {
+			pod := podWithAnnotations(map[string]string{common.LabelAnnotationDatasetsInUse: " ds-a, ,ds-b,,ds-c "})
+			Expect(GetDatasetsInUseFromPod(pod)).To(Equal([]string{"ds-a", "ds-b", "ds-c"}))
 		})
 	})
 
