@@ -48,7 +48,7 @@ var _ = Describe("CacheRuntimeReconciler", func() {
 			cacheRuntime, ok := obj.(*datav1alpha1.CacheRuntime)
 			Expect(ok).To(BeTrue())
 			Expect(cacheRuntime.Kind).To(Equal(datav1alpha1.CacheRuntimeKind))
-			Expect(cacheRuntime.APIVersion).To(ContainSubstring(datav1alpha1.GroupVersion.Group))
+			Expect(cacheRuntime.APIVersion).To(Equal(datav1alpha1.GroupVersion.String()))
 		})
 	})
 
