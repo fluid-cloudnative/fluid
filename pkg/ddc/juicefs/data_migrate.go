@@ -19,7 +19,6 @@ package juicefs
 import (
 	"fmt"
 	"net/url"
-	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -182,15 +181,7 @@ func (j *JuiceFSEngine) generateDataMigrateValueFile(r cruntime.ReconcileRequest
 		return
 	}
 	j.Log.Info("dataMigrate value", "value", string(data))
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-migrate-values.yaml", dataMigrate.Namespace, dataMigrate.Name))
-	if err != nil {
-		return
-	}
-	err = os.WriteFile(valueFile.Name(), data, 0400)
-	if err != nil {
-		return
-	}
-	return valueFile.Name(), nil
+	return utils.WriteTempFile(fmt.Sprintf("%s-%s-migrate-values.yaml", dataMigrate.Namespace, dataMigrate.Name), data)
 }
 
 func addWorkerPodPreferredAntiAffinity(dataMigrateInfo *cdatamigrate.DataMigrateInfo, dataMigrate *datav1alpha1.DataMigrate) {

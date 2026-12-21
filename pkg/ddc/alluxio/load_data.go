@@ -18,7 +18,6 @@ package alluxio
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/fluid-cloudnative/fluid/pkg/dataflow"
@@ -89,15 +88,7 @@ func (e *AlluxioEngine) generateDataLoadValueFile(r cruntime.ReconcileRequestCon
 		return
 	}
 
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name))
-	if err != nil {
-		return
-	}
-	err = os.WriteFile(valueFile.Name(), data, 0o400)
-	if err != nil {
-		return
-	}
-	return valueFile.Name(), nil
+	return utils.WriteTempFile(fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name), data)
 }
 
 // genDataLoadValue builds a DataLoadValue for the Fluid dataloader Helm chart from the Alluxio worker

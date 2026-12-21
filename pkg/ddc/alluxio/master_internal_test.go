@@ -19,6 +19,7 @@ package alluxio
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/agiledragon/gomonkey/v2"
@@ -208,6 +209,21 @@ var _ = Describe("AlluxioEngine setup master internal tests", Label("pkg.ddc.all
 				Expect(cm).NotTo(BeNil())
 
 				Expect(cm.Data).NotTo(HaveKeyWithValue("test", "test"))
+			})
+		})
+
+		When("the value file cannot be created", func() {
+			It("should return an error", func() {
+				patch := gomonkey.ApplyPrivateMethod(engine, "transform", func() (value *Alluxio, err error) {
+					return &Alluxio{}, nil
+				})
+				defer patch.Reset()
+
+				GinkgoT().Setenv("TMPDIR", filepath.Join(GinkgoT().TempDir(), "missing"))
+
+				valueFile, err := engine.generateAlluxioValueFile(alluxioruntime)
+				Expect(err).To(HaveOccurred())
+				Expect(valueFile).To(BeEmpty())
 			})
 		})
 	})

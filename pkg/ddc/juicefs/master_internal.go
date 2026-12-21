@@ -18,7 +18,6 @@ package juicefs
 
 import (
 	"fmt"
-	"os"
 
 	"sigs.k8s.io/yaml"
 
@@ -82,19 +81,12 @@ func (j *JuiceFSEngine) generateJuicefsValueFile(runtime *datav1alpha1.JuiceFSRu
 	}
 
 	//2. Get the template value file
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-values.yaml", j.name, j.engineImpl))
+	valueFileName, err = utils.WriteTempFile(fmt.Sprintf("%s-%s-values.yaml", j.name, j.engineImpl), data)
 	if err != nil {
-		j.Log.Error(err, "failed to create value file", "valueFile", valueFile.Name())
-		return valueFileName, err
-	}
-
-	valueFileName = valueFile.Name()
-	j.Log.Info("Save the values file", "valueFile", valueFileName)
-
-	err = os.WriteFile(valueFileName, data, 0400)
-	if err != nil {
+		j.Log.Error(err, "failed to create value file")
 		return
 	}
+	j.Log.Info("Save the values file", "valueFile", valueFileName)
 
 	//3. Save the configfile into configmap
 	runtimeInfo := j.runtimeInfo
