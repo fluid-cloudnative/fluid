@@ -28,6 +28,7 @@ import (
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
+	"github.com/fluid-cloudnative/fluid/pkg/ddc/base"
 	"github.com/fluid-cloudnative/fluid/pkg/ddc/base/portallocator"
 	"github.com/fluid-cloudnative/fluid/pkg/ddc/juicefs/operations"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
@@ -53,6 +54,10 @@ func (j *JuiceFSEngine) Shutdown() (err error) {
 				"retry times", j.retryShutdown)
 			return
 		}
+	}
+
+	if j.MetadataSyncDoneCh != nil {
+		base.SafeClose(j.MetadataSyncDoneCh)
 	}
 
 	err = j.destroyWorkers()

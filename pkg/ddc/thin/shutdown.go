@@ -19,6 +19,7 @@ package thin
 import (
 	"fmt"
 
+	"github.com/fluid-cloudnative/fluid/pkg/ddc/base"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/dataset/lifecycle"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/helm"
@@ -41,6 +42,10 @@ func (t ThinEngine) Shutdown() (err error) {
 				"retry times", t.retryShutdown)
 			return
 		}
+	}
+
+	if t.MetadataSyncDoneCh != nil {
+		base.SafeClose(t.MetadataSyncDoneCh)
 	}
 
 	err = t.destroyWorkers()
