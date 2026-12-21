@@ -16,7 +16,10 @@ limitations under the License.
 
 package utils
 
-import "os"
+import (
+	"io"
+	"os"
+)
 
 // WriteTempFile creates a new file in the default temporary directory, writes
 // data to it through the opened handle and closes it. The file name is
@@ -28,9 +31,14 @@ func WriteTempFile(pattern string, data []byte) (string, error) {
 		return "", err
 	}
 
-	name := f.Name()
-	_, err = f.Write(data)
-	if closeErr := f.Close(); err == nil {
+	return writeAndClose(f, f.Name(), data)
+}
+
+// writeAndClose writes data to w and closes it. If either step fails, it
+// removes the file at name and returns an empty name with the first error.
+func writeAndClose(w io.WriteCloser, name string, data []byte) (string, error) {
+	_, err := w.Write(data)
+	if closeErr := w.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
