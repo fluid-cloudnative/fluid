@@ -18,12 +18,12 @@ package dataprocess
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/fluid-cloudnative/fluid/pkg/dataflow"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
+	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/transformer"
 	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
@@ -53,17 +53,12 @@ func GenDataProcessValueFile(client client.Client, dataset *datav1alpha1.Dataset
 		return "", errors.Wrapf(err, "failed to marshal dataProcessValue of DataProcess %s/%s", dataProcess.GetNamespace(), dataProcess.GetName())
 	}
 
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-process-values.yaml", dataProcess.Namespace, dataProcess.Name))
+	valueFileName, err = utils.WriteTempFile(fmt.Sprintf("%s-%s-process-values.yaml", dataProcess.Namespace, dataProcess.Name), data)
 	if err != nil {
 		return "", errors.Wrapf(err, "failed to create temp file to store values for DataProcess %s/%s", dataProcess.Namespace, dataProcess.Name)
 	}
 
-	err = os.WriteFile(valueFile.Name(), data, 0o400)
-	if err != nil {
-		return "", errors.Wrapf(err, "failed to write temp file %s", valueFile.Name())
-	}
-
-	return valueFile.Name(), nil
+	return valueFileName, nil
 }
 
 func GenDataProcessValue(dataset *datav1alpha1.Dataset, dataProcess *datav1alpha1.DataProcess) *DataProcessValue {

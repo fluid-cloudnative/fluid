@@ -19,7 +19,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
@@ -70,15 +69,7 @@ func (e *CacheEngine) generateDataLoadValueFile(ctx cruntime.ReconcileRequestCon
 		return "", err
 	}
 
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name))
-	if err != nil {
-		return "", err
-	}
-	err = os.WriteFile(valueFile.Name(), data, 0o400)
-	if err != nil {
-		return "", err
-	}
-	return valueFile.Name(), nil
+	return utils.WriteTempFile(fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name), data)
 }
 
 func (e *CacheEngine) genDataLoadValue(ctx cruntime.ReconcileRequestContext, targetDataset *v1alpha1.Dataset, runtime *v1alpha1.CacheRuntime,
