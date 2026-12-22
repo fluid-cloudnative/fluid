@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-HELM_VERSION="${1:-v3.22.2}"
+HELM_VERSION="${1:-v3.22.2.post1}"
 DEST_DIR="${2:-$(pwd)/bin/helm/${HELM_VERSION}}"
 
 mkdir -p "${DEST_DIR}"

@@ -1,7 +1,7 @@
 # Build from the repository root with --target <component>. See docker/README.md.
 ARG GO_IMAGE=golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0
 ARG ALPINE_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-ARG HELM_VERSION=v3.22.2
+ARG HELM_VERSION=v3.22.2.post1
 
 FROM ${GO_IMAGE} AS go-base
 WORKDIR /go/src/github.com/fluid-cloudnative/fluid
