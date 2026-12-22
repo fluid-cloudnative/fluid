@@ -181,7 +181,9 @@ func (r *FuseRecover) recoverBrokenMount(point mountinfo.MountPoint) (err error)
 
 	// Info: Attempting recovery action
 	glog.V(3).Infof("FuseRecovery: attempting bind mount, source=%s mountPath=%s options=%v", point.SourcePath, point.MountPath, mountOption)
-	if err := r.Mount(point.SourcePath, point.MountPath, "none", mountOption); err != nil {
+	// Assign to the named return value instead of shadowing it, so that doRecover can
+	// observe the failure and record FuseRecoverFailed rather than FuseRecoverSucceed.
+	if err = r.Mount(point.SourcePath, point.MountPath, "none", mountOption); err != nil {
 		// Warning: Mount failure is recoverable - will retry on next cycle
 		glog.Warningf("FuseRecovery: bind mount failed, mountPath=%s source=%s error=%v", point.MountPath, point.SourcePath, err)
 	}
