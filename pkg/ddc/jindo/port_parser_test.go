@@ -71,6 +71,22 @@ func Test_parsePortsFromConfigMap(t *testing.T) {
 			wantPorts: []int{18000, 18001},
 			wantErr:   false,
 		},
+		{
+			name: "parse lines without spaces around equals and ignore malformed or prefix-matching keys",
+			args: args{configMap: &v1.ConfigMap{Data: map[string]string{
+				"bigboot.cfg": "namespace.rpc.port=18000\r\n  storage.rpc.port = 18001 \nstorage.rpc.port\nstorage.rpc.port.timeout = 30\n",
+			}}},
+			wantPorts: []int{18000, 18001},
+			wantErr:   false,
+		},
+		{
+			name: "return error on invalid port value",
+			args: args{configMap: &v1.ConfigMap{Data: map[string]string{
+				"bigboot.cfg": "storage.rpc.port=abc\n",
+			}}},
+			wantPorts: nil,
+			wantErr:   true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

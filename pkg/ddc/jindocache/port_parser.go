@@ -72,16 +72,20 @@ func GetReservedPorts(client client.Client) (ports []int, err error) {
 // parsePortsFromConfigMap extracts port usage information given a configMap
 func parsePortsFromConfigMap(configMap *v1.ConfigMap) (ports []int, err error) {
 	if conf, ok := configMap.Data["jindocache.cfg"]; ok {
-		cfgConfs := strings.Split(conf, "\n")
-		for _, cfgConf := range cfgConfs {
+		for _, cfgConf := range strings.Split(conf, "\n") {
+			key, val, found := strings.Cut(cfgConf, "=")
+			if !found {
+				continue
+			}
+			key = strings.TrimSpace(key)
 			for _, toCheck := range propertiesToCheck {
-				if strings.HasPrefix(cfgConf, toCheck) {
-					portStr := strings.Split(cfgConf, " = ")[1]
-					portInt, err := strconv.Atoi(portStr)
+				if key == toCheck {
+					portInt, err := strconv.Atoi(strings.TrimSpace(val))
 					if err != nil {
 						return nil, err
 					}
 					ports = append(ports, portInt)
+					break
 				}
 			}
 		}

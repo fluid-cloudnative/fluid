@@ -72,6 +72,32 @@ var _ = Describe("parsePortsFromConfigMap", func() {
 		Expect(gotPorts).To(Equal([]int{18000, 18001}))
 	})
 
+	It("should handle entries without spaces around equals and ignore malformed or prefix-matching keys", func() {
+		configMap := &v1.ConfigMap{
+			Data: map[string]string{
+				"jindocache.cfg": "namespace.rpc.port=18000\r\n  storage.rpc.port = 18001 \nstorage.rpc.port\nstorage.rpc.port.timeout = 30\n",
+			},
+		}
+
+		gotPorts, err := parsePortsFromConfigMap(configMap)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(gotPorts).To(Equal([]int{18000, 18001}))
+	})
+
+	It("should return an error on invalid port values", func() {
+		configMap := &v1.ConfigMap{
+			Data: map[string]string{
+				"jindocache.cfg": "storage.rpc.port=abc\n",
+			},
+		}
+
+		gotPorts, err := parsePortsFromConfigMap(configMap)
+
+		Expect(err).To(HaveOccurred())
+		Expect(gotPorts).To(BeNil())
+	})
+
 	It("should collect reserved ports from jindo runtime configmaps", func() {
 		dataset := &datav1alpha1.Dataset{
 			ObjectMeta: metav1.ObjectMeta{Name: "spark", Namespace: "fluid"},
