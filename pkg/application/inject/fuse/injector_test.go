@@ -477,6 +477,7 @@ var _ = Describe("Application Injector Related Tests", Label("pkg.application.in
 
 		When("pod has a init container mounting Fluid dataset's PVC", func() {
 			BeforeEach(func() {
+				testCtx.in.Labels[common.InjectAppPostStart] = common.True
 				testCtx.in.Spec.InitContainers = append(testCtx.in.Spec.InitContainers, corev1.Container{
 					Name: "init-container",
 					VolumeMounts: []corev1.VolumeMount{
@@ -488,7 +489,7 @@ var _ = Describe("Application Injector Related Tests", Label("pkg.application.in
 				})
 			})
 
-			It("should inject pod successfully", func() {
+			It("should keep regular init lifecycle unset through InjectPod", func() {
 				runtimeInfos := map[string]base.RuntimeInfoInterface{}
 				for _, dataset := range testCtx.datasets {
 					info, err := base.BuildRuntimeInfo(dataset.Name, dataset.Namespace, common.ThinRuntime)
@@ -513,6 +514,20 @@ var _ = Describe("Application Injector Related Tests", Label("pkg.application.in
 
 				Expect(out.Spec.InitContainers[0].Command).To(ContainElements("sleep"))
 				Expect(out.Spec.InitContainers[0].Args).To(ContainElements("2s"))
+
+				regularInit := out.Spec.InitContainers[1]
+				Expect(regularInit.Name).To(Equal("init-container"))
+				Expect(regularInit.RestartPolicy).To(BeNil())
+				Expect(regularInit.Lifecycle).To(BeNil())
+				Expect(regularInit.VolumeMounts).To(ContainElement(corev1.VolumeMount{
+					Name: "check-fluid-mount-ready", MountPath: "/check-fluid-mount-ready.sh",
+					SubPath: "check-fluid-mount-ready.sh", ReadOnly: true,
+				}))
+				app := out.Spec.Containers[len(out.Spec.Containers)-1]
+				Expect(app.Lifecycle).NotTo(BeNil())
+				Expect(app.Lifecycle.PostStart).To(Equal(&corev1.LifecycleHandler{Exec: &corev1.ExecAction{
+					Command: []string{"bash", "-c", `time "$0" "$@"`, "/check-fluid-mount-ready.sh", "/data-dataset-1", "thin"},
+				}}))
 
 			})
 		})
