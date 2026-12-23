@@ -99,16 +99,17 @@ func (a *FluidMutatingHandler) Handle(ctx context.Context, req admission.Request
 	backupPod := pod.DeepCopy()
 	if err := a.MutatePod(pod, false); err != nil {
 		setupLog.Error(err, "failed to mutate pod with cache client", "Pod", pod.Name, "Namespace", pod.Namespace)
-		if webhookutils.IsNeedRetryWithApiReaderError(err) {
-			setupLog.Info("retrying with API reader",
-				"namespace", pod.Namespace,
-				"pod", pod.Name,
-				"reason", err.Error(),
-			)
-			pod = backupPod
-			if err := a.MutatePod(pod, true); err != nil {
-				return admission.Errored(http.StatusInternalServerError, err)
-			}
+		if !webhookutils.IsNeedRetryWithApiReaderError(err) {
+			return admission.Errored(http.StatusInternalServerError, err)
+		}
+		setupLog.Info("retrying with API reader",
+			"namespace", pod.Namespace,
+			"pod", pod.Name,
+			"reason", err.Error(),
+		)
+		pod = backupPod
+		if err := a.MutatePod(pod, true); err != nil {
+			return admission.Errored(http.StatusInternalServerError, err)
 		}
 	}
 
