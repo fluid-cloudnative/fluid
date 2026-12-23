@@ -4,8 +4,8 @@
 #     docs/zh/samples/cacheruntime/mooncake_cache_runtime.md
 #
 # Build and push to a registry you control:
-#   docker build -t <your-registry>/mooncake:v3 samples/mooncake/docker
-#   docker push <your-registry>/mooncake:v3
+#   docker build -t <your-registry>/mooncake:v4 samples/mooncake/docker
+#   docker push <your-registry>/mooncake:v4
 
 # python:3.12.13-slim, pinned by the digest of its multi-arch index.
 FROM python:3.12.13-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36
