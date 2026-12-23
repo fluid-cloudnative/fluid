@@ -266,34 +266,64 @@ var _ = Describe("AlluxioEngine Cache related tests", Label("pkg.ddc.alluxio.cac
 func TestPatchDatasetStatus(t *testing.T) {
 	engine := &AlluxioEngine{}
 	testCases := []struct {
+		name       string
 		total      string
 		cached     string
 		percentage string
 	}{
 		{
+			name:       "partially cached",
 			total:      "100",
 			cached:     "10",
 			percentage: "10.0%",
 		},
 		{
+			name:       "half cached",
 			total:      "100",
 			cached:     "50",
 			percentage: "50.0%",
 		},
+		{
+			// empty UFS: metadata sync sets UfsTotal to BytesSize(0)
+			name:       "empty UFS without cached bytes",
+			total:      "0.00B",
+			cached:     "0.00B",
+			percentage: "0.0%",
+		},
+		{
+			name:       "empty UFS with cached bytes",
+			total:      "0.00B",
+			cached:     "1.00KiB",
+			percentage: "0.0%",
+		},
+		{
+			name:       "empty metadata preserves percentage",
+			cached:     "1.00KiB",
+			percentage: "75.0%",
+		},
+		{
+			name:       "pending metadata preserves percentage",
+			total:      metadataSyncNotDoneMsg,
+			cached:     "1.00KiB",
+			percentage: "75.0%",
+		},
 	}
 	for _, testCase := range testCases {
-		dataset := &datav1alpha1.Dataset{
-			Status: datav1alpha1.DatasetStatus{
-				UfsTotal: testCase.total,
-			},
-		}
-		states := &cacheStates{
-			cached: testCase.cached,
-		}
-		engine.patchDatasetStatus(dataset, states)
-		if states.cachedPercentage != testCase.percentage {
-			t.Errorf(" want %s, got %s", testCase.percentage, states.cachedPercentage)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			dataset := &datav1alpha1.Dataset{
+				Status: datav1alpha1.DatasetStatus{
+					UfsTotal: testCase.total,
+				},
+			}
+			states := &cacheStates{
+				cached:           testCase.cached,
+				cachedPercentage: "75.0%",
+			}
+			engine.patchDatasetStatus(dataset, states)
+			if states.cachedPercentage != testCase.percentage {
+				t.Errorf("want %s, got %s", testCase.percentage, states.cachedPercentage)
+			}
+		})
 	}
 }
 
