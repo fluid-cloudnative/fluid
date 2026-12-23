@@ -443,6 +443,87 @@ $ kubectl get dataset mooncake-demo -o yaml
 
 这些数据均由 CacheRuntimeClass 中配置的 ReportSummary 脚本采集上报，Fluid 只做透传，各字段的语义和输出格式要求参见[通用缓存系统接入指南](../../dev/generic_cache_runtime_integration.md)。
 
+### 用 Prometheus 查看每个 worker 的缓存用量（可选）
+
+Dataset 的 `status.cacheStates` 只有整个缓存集群的汇总。如果集群中已有由 [Prometheus Operator](https://prometheus-operator.dev/) 管理的 Prometheus，可以用它抓取 master 的 `metrics` 端口，查看每个 worker 的缓存容量和用量。
+
+这里用到的 Mooncake 原生指标按 segment 统计，没有 worker 标签。下面的 PodMonitor 从 segment 名中提取 `worker` 标签，PrometheusRule 再据此计算每个 worker 的容量和用量。
+
+创建之前请确认：
+
+- Prometheus 能选中这两个资源。使用 kube-prometheus-stack 的默认配置时，需要在两个资源的 `metadata.labels` 中都加上 `release: <Helm release 名>`。
+- 只有一个 master，并且只由这一个 PodMonitor 抓取。
+- 如果修改了 CacheRuntime 名或命名空间，请同步修改 PodMonitor 的 `namespace`、选择器和 `regex`。示例镜像只支持 `cluster.local` 集群域名。
+
+```shell
+$ cat<<'EOF' >mooncake-worker-metrics.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: mooncake-demo-master
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      cacheruntime.fluid.io/component-name: mooncake-demo-master
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      metricRelabelings:
+        - sourceLabels: [segment]
+          regex: '(mooncake-demo-worker-[0-9]+)\.svc-mooncake-demo-worker\.default\.svc\.cluster\.local:[0-9]+'
+          targetLabel: worker
+          replacement: $1
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mooncake-worker-cache
+  namespace: default
+spec:
+  groups:
+    - name: mooncake-worker-cache
+      rules:
+        - record: mooncake:worker_cache_capacity_bytes
+          expr: |
+            sum by (namespace, pod, worker) (segment_total_capacity_bytes{worker!=""} > 0)
+            and
+            count by (namespace, pod, worker) (segment_total_capacity_bytes{worker!=""} > 0) == 1
+        - record: mooncake:worker_cache_used_bytes
+          expr: |
+            (
+              sum by (namespace, pod, worker) (
+                segment_allocated_bytes{worker!=""} and segment_total_capacity_bytes{worker!=""} > 0
+              )
+              or
+              mooncake:worker_cache_capacity_bytes * 0
+            )
+            and
+            mooncake:worker_cache_capacity_bytes
+EOF
+
+$ kubectl apply -f mooncake-worker-metrics.yaml
+podmonitor.monitoring.coreos.com/mooncake-demo-master created
+prometheusrule.monitoring.coreos.com/mooncake-worker-cache created
+```
+
+等待约 1 分钟后查询。上文写入的 4 MiB 数据位于其中一个 worker：
+
+```shell
+$ promtool query instant http://<prometheus 地址>:9090 'mooncake:worker_cache_used_bytes'
+mooncake:worker_cache_used_bytes{namespace="default", pod="mooncake-demo-master-0", worker="mooncake-demo-worker-0"} => 4194304 @[1797218812.196]
+mooncake:worker_cache_used_bytes{namespace="default", pod="mooncake-demo-master-0", worker="mooncake-demo-worker-1"} => 0 @[1797218812.196]
+```
+
+查询每个 worker 的使用率（百分比）：
+
+```promql
+100 * mooncake:worker_cache_used_bytes / mooncake:worker_cache_capacity_bytes
+```
+
+> 注意：还没有写入过数据的 worker 用量显示为 0。worker 重启时，如果规则计算时新旧 segment 的容量都大于 0，则这次结果中不显示该 worker。这些数值来自 master 的记录，不能用来判断 worker 是否在线。
+
 ## 常见问题
 
 ### 业务 Pod 一直处于 ContainerCreating
@@ -474,4 +555,10 @@ $ kubectl delete -f mooncake-client-2.yaml
 $ kubectl delete -f mooncake-client.yaml
 $ kubectl delete -f mooncake-dataset-runtime.yaml
 $ kubectl delete -f mooncake-cacheruntimeclass.yaml
+```
+
+如果配置了 Prometheus 监控，还需执行：
+
+```shell
+$ kubectl delete -f mooncake-worker-metrics.yaml
 ```
