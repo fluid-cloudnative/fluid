@@ -18,6 +18,7 @@ package mutating
 
 import (
 	"context"
+	"net/http"
 	"os"
 
 	"github.com/agiledragon/gomonkey/v2"
@@ -1774,6 +1775,241 @@ var _ = Describe("Handle - Retry with API Reader", func() {
 
 		resp := handler.Handle(context.TODO(), req)
 		Expect(resp.AdmissionResponse.Allowed).To(BeFalse())
+	})
+
+	It("should succeed when cache client hits a retryable error but API reader succeeds", func() {
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "regular-pvc",
+				Namespace: "default",
+			},
+		}
+
+		req := admission.Request{
+			AdmissionRequest: admissionv1.AdmissionRequest{
+				Namespace: "default",
+				Object: runtime.RawExtension{
+					Raw: []byte(`{
+						"apiVersion": "v1",
+						"kind": "Pod",
+						"metadata": {
+							"name": "test-pod",
+							"namespace": "default"
+						},
+						"spec": {
+							"containers": [
+								{
+									"image": "test:v1",
+									"name": "test",
+									"volumeMounts": [
+										{
+											"name": "data",
+											"mountPath": "/data"
+										}
+									]
+								}
+							],
+							"volumes": [
+								{
+									"name": "data",
+									"persistentVolumeClaim": {
+										"claimName": "regular-pvc"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+		}
+
+		staleClient := fake.NewFakeClientWithScheme(s)
+		apiReader := fake.NewFakeClientWithScheme(s, pvc)
+		Expect(plugins.RegisterMutatingHandlers(apiReader)).To(Succeed())
+
+		handler := &FluidMutatingHandler{}
+		handler.Setup(staleClient, apiReader, decoder)
+
+		resp := handler.Handle(context.TODO(), req)
+		Expect(resp.AdmissionResponse.Allowed).To(BeTrue())
+	})
+})
+
+var _ = Describe("Handle - Non-Retry MutatePod Errors", func() {
+	var (
+		decoder *admission.Decoder
+		s       *runtime.Scheme
+		patch   *gomonkey.Patches
+	)
+
+	newFluidDatasetObjects := func(name string) (*datav1alpha1.Dataset, *datav1alpha1.AlluxioRuntime, *corev1.PersistentVolume, *corev1.PersistentVolumeClaim) {
+		pvName := "default-" + name
+		dataset := &datav1alpha1.Dataset{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+			},
+			Status: datav1alpha1.DatasetStatus{
+				Phase: datav1alpha1.BoundDatasetPhase,
+				Runtimes: []datav1alpha1.Runtime{
+					{
+						Name:      name,
+						Namespace: "default",
+						Type:      common.AlluxioRuntime,
+					},
+				},
+			},
+		}
+		alluxioRuntime := &datav1alpha1.AlluxioRuntime{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+			},
+			Spec: datav1alpha1.AlluxioRuntimeSpec{
+				Fuse: datav1alpha1.AlluxioFuseSpec{
+					NodeSelector: map[string]string{
+						"node": "fuse",
+					},
+				},
+			},
+		}
+		pv := &corev1.PersistentVolume{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: pvName,
+			},
+			Spec: corev1.PersistentVolumeSpec{
+				PersistentVolumeSource: corev1.PersistentVolumeSource{
+					CSI: &corev1.CSIPersistentVolumeSource{
+						Driver: common.CSIDriver,
+						VolumeAttributes: map[string]string{
+							common.VolumeAttrFluidPath: "/runtime-mnt/alluxio/default/" + name + "/alluxio-fuse",
+							common.VolumeAttrMountType: common.AlluxioRuntime,
+						},
+					},
+				},
+			},
+		}
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				Labels: map[string]string{
+					common.LabelAnnotationStorageCapacityPrefix + pvName: common.True,
+				},
+			},
+			Spec: corev1.PersistentVolumeClaimSpec{
+				VolumeName: pvName,
+			},
+			Status: corev1.PersistentVolumeClaimStatus{
+				Phase: corev1.ClaimBound,
+			},
+		}
+		return dataset, alluxioRuntime, pv, pvc
+	}
+
+	newPodAdmissionReq := func(name, metaExtrasJSON string) admission.Request {
+		return admission.Request{
+			AdmissionRequest: admissionv1.AdmissionRequest{
+				Namespace: "default",
+				Object: runtime.RawExtension{
+					Raw: []byte(`{
+						"apiVersion": "v1",
+						"kind": "Pod",
+						"metadata": {
+							"name": "test-pod",
+							"namespace": "default"` + metaExtrasJSON + `
+						},
+						"spec": {
+							"containers": [
+								{
+									"image": "test:v1",
+									"name": "test",
+									"volumeMounts": [
+										{
+											"name": "data",
+											"mountPath": "/data"
+										}
+									]
+								}
+							],
+							"volumes": [
+								{
+									"name": "data",
+									"persistentVolumeClaim": {
+										"claimName": "` + name + `"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+		}
+	}
+
+	BeforeEach(func() {
+		decoder = admission.NewDecoder(scheme.Scheme)
+		s = runtime.NewScheme()
+		Expect(corev1.AddToScheme(s)).To(Succeed())
+		Expect(datav1alpha1.AddToScheme(s)).To(Succeed())
+		Expect(appsv1.AddToScheme(s)).To(Succeed())
+
+		mockReadFile := func(content string) ([]byte, error) {
+			return []byte(pluginsProfile), nil
+		}
+		patch = gomonkey.ApplyFunc(os.ReadFile, mockReadFile)
+	})
+
+	AfterEach(func() {
+		patch.Reset()
+	})
+
+	It("should return HTTP 500 admission error and discard partial mutations when FilePrefetcher fails after RequireNodeWithFuse", func() {
+		patch.Reset()
+		profileWithPrefetcher := `
+plugins:
+  serverful:
+    withDataset:
+    - RequireNodeWithFuse
+    - FilePrefetcher
+`
+		patch = gomonkey.ApplyFunc(os.ReadFile, func(string) ([]byte, error) {
+			return []byte(profileWithPrefetcher), nil
+		})
+
+		const name = "non-retry-serverful"
+		dataset, rt, pv, pvc := newFluidDatasetObjects(name)
+		fakeClient := fake.NewFakeClientWithScheme(s, dataset, rt, pv, pvc)
+		emptyReader := fake.NewFakeClientWithScheme(s)
+		Expect(plugins.RegisterMutatingHandlers(fakeClient)).To(Succeed())
+
+		handler := &FluidMutatingHandler{}
+		handler.Setup(fakeClient, emptyReader, decoder)
+
+		metaExtras := `, "labels": {"` + common.InjectServerfulFuse + `": "true"}, "annotations": {"file-prefetcher.fluid.io/inject": "true", "file-prefetcher.fluid.io/extra-envs": "INVALID"}`
+		resp := handler.Handle(context.TODO(), newPodAdmissionReq(name, metaExtras))
+		Expect(resp.AdmissionResponse.Allowed).To(BeFalse())
+		Expect(resp.Result).NotTo(BeNil())
+		Expect(resp.Result.Code).To(Equal(int32(http.StatusInternalServerError)))
+		Expect(resp.Result.Message).To(ContainSubstring("failed to build file prefetcher config"))
+		Expect(resp.Patch).To(BeEmpty())
+	})
+
+	It("should return HTTP 500 admission error when FuseSidecar fails to inject a serverless Pod", func() {
+		const name = "non-retry-serverless"
+		dataset, rt, pv, pvc := newFluidDatasetObjects(name)
+		fakeClient := fake.NewFakeClientWithScheme(s, dataset, rt, pv, pvc)
+		Expect(plugins.RegisterMutatingHandlers(fakeClient)).To(Succeed())
+
+		handler := &FluidMutatingHandler{}
+		handler.Setup(fakeClient, fakeClient, decoder)
+
+		resp := handler.Handle(context.TODO(), newPodAdmissionReq(name, `, "labels": {"`+common.InjectServerless+`": "true"}`))
+		Expect(resp.AdmissionResponse.Allowed).To(BeFalse())
+		Expect(resp.Result).NotTo(BeNil())
+		Expect(resp.Result.Code).To(Equal(int32(http.StatusInternalServerError)))
+		Expect(resp.Result.Message).To(ContainSubstring("failed to inject pod"))
+		Expect(resp.Patch).To(BeEmpty())
 	})
 })
 
