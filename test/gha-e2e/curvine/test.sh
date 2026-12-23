@@ -715,6 +715,58 @@ function verify_scale_subresource() {
     syslog "Verified scale subresource of cacheruntime $dataset_name (spec.replicas=${spec_replicas}, status.replicas=${pod_count} selector-matched pods, selector=${expected_selector})"
 }
 
+function wait_for_tieredstore_conflict() {
+    local expected_reason=$1
+    local expected_substr=$2
+    local target="cacheruntime/$dataset_name"
+    local condition='.status.conditions[?(@.type=="TieredStoreSynced")]'
+    local reason message uid warnings
+
+    kubectl wait --for=condition=TieredStoreSynced=False "$target" -n default --timeout=120s \
+        || panic "TieredStoreSynced condition did not become False (${expected_reason})"
+    reason=$(kubectl get "$target" -n default -ojsonpath="{${condition}.reason}") || panic "cannot read TieredStoreSynced reason"
+    message=$(kubectl get "$target" -n default -ojsonpath="{${condition}.message}") || panic "cannot read TieredStoreSynced message"
+    if [[ "$reason" != "$expected_reason" || "$message" != *"$expected_substr"* ]]; then
+        panic "unexpected TieredStoreSynced condition: reason=$reason message=$message"
+    fi
+
+    uid=$(kubectl get "$target" -n default -ojsonpath='{.metadata.uid}') || panic "cannot read CacheRuntime UID"
+    local deadline=$((SECONDS + 60))
+    while true; do
+        warnings=$(kubectl get events -n default \
+            --field-selector "involvedObject.uid=${uid},type=Warning,reason=${expected_reason}" \
+            -ojsonpath='{range .items[*]}{.message}{"\n"}{end}' 2>/dev/null || true)
+        grep -Fxq -- "$message" <<< "$warnings" && break
+        (( SECONDS < deadline )) || panic "no ${expected_reason} Warning matching TieredStoreSynced condition: $message"
+        sleep 2
+    done
+    syslog "Verified TieredStoreSynced=False (${expected_reason}) and matching event: $message"
+}
+
+function verify_tieredstore_drift_warning() {
+    syslog "verify tieredStore drift and invalid-spec conditions and events on CacheRuntime"
+
+    # 1. Drift leg: patch worker tieredStore emptyDir quota from 1Gi to 2Gi (preserving high/low)
+    kubectl patch cacheruntime "$dataset_name" -n default --type=merge \
+        -p '{"spec":{"worker":{"tieredStore":{"levels":[{"emptyDir":{"quota":"2Gi"},"high":"0.8","low":"0.5"}]}}}}' \
+        || panic "failed to patch worker tieredStore quota"
+    wait_for_tieredstore_conflict RuntimeTieredStoreConflict "sizeLimit spec=2Gi pod=1Gi"
+
+    # 2. Invalid-spec leg: configure multiple storage media on level 0 and confirm RuntimeTieredStoreInvalid without recreate advice
+    kubectl patch cacheruntime "$dataset_name" -n default --type=merge \
+        -p '{"spec":{"worker":{"tieredStore":{"levels":[{"emptyDir":{"quota":"2Gi"},"hostPath":{"paths":["/mnt/invalid"],"quotas":["2Gi"]},"high":"0.8","low":"0.5"}]}}}}' \
+        || panic "failed to patch invalid worker tieredStore"
+    wait_for_tieredstore_conflict RuntimeTieredStoreInvalid "only one storage medium can be specified per level"
+
+    # 3. Restore original 1Gi level and wait for TieredStoreSynced to recover to True
+    kubectl patch cacheruntime "$dataset_name" -n default --type=merge \
+        -p '{"spec":{"worker":{"tieredStore":{"levels":[{"emptyDir":{"quota":"1Gi"},"high":"0.8","low":"0.5"}]}}}}' \
+        || panic "failed to restore worker tieredStore"
+    kubectl wait --for=condition=TieredStoreSynced=True "cacheruntime/$dataset_name" -n default --timeout=120s \
+        || panic "TieredStoreSynced condition did not recover to True after restoring tieredStore"
+    syslog "Verified TieredStoreSynced recovered to True"
+}
+
 function main() {
     syslog "[TESTCASE $testname STARTS AT $(date)]"
     trap dump_env_and_clean_up EXIT
@@ -764,6 +816,9 @@ function main() {
         scale_worker_and_verify 2 scale false
         scale_worker_and_verify 1 patch false
     fi
+
+    # verify tieredStore drift warning event on CacheRuntime
+    verify_tieredstore_drift_warning
 
     # verify deletion and cleanup
     delete_dataset_and_runtime
