@@ -115,11 +115,11 @@ func (s *secretCertWriter) overwrite(resourceVersion string) (
 	secret.ResourceVersion = resourceVersion
 	err = kubeclient.UpdateSecret(s.Client, secret)
 	if err != nil {
-		log.Info("Cert writer update secret failed: %v", err)
+		log.Error(err, "Cert writer update secret failed")
 		return certs, err
 	}
-	log.Info("Cert writer update secret %s resourceVersion from %s to %s",
-		secret.Name, resourceVersion, secret.ResourceVersion)
+	log.Info("Cert writer updated secret", "name", secret.Name,
+		"oldResourceVersion", resourceVersion, "newResourceVersion", secret.ResourceVersion)
 	return certs, err
 }
 

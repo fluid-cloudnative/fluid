@@ -285,7 +285,7 @@ func processTTL(opStatus *datav1alpha1.OperationStatus, operation dataoperation.
 	// If the remaining time is not nil and less than or equal to 0, clean up the data operation.
 	if ttl != nil && *ttl <= 0 {
 		if err = client.Delete(context.TODO(), operation.GetOperationObject()); err != nil && utils.IgnoreNotFound(err) != nil {
-			log.Error(err, "Failed to clean up data operation %s", operation.GetOperationType())
+			log.Error(err, "Failed to clean up data operation", "operationType", operation.GetOperationType())
 			return
 		}
 		log.Info("Data operation has been clean up")
