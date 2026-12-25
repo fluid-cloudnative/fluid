@@ -19,10 +19,12 @@ package plugins
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/agiledragon/gomonkey/v2"
@@ -239,6 +241,90 @@ var _ = Describe("NodeServer", func() {
 		})
 
 		Context("when handling read-only volumes", func() {
+			It("should honor readonly requests for bind mounts", func() {
+				tempDir, err := os.MkdirTemp("", "node-publish-readonly-*")
+				Expect(err).NotTo(HaveOccurred())
+				DeferCleanup(func() {
+					_ = os.RemoveAll(tempDir)
+				})
+
+				mountRoot := filepath.Join(tempDir, "runtime-mnt")
+				fluidPath := filepath.Join(mountRoot, testName)
+				Expect(os.MkdirAll(fluidPath, 0750)).To(Succeed())
+				Expect(os.Setenv(utils.MountRoot, mountRoot)).To(Succeed())
+				DeferCleanup(func() {
+					_ = os.Unsetenv(utils.MountRoot)
+				})
+
+				argsFile := filepath.Join(tempDir, "mount-args")
+				Expect(os.Setenv("MOUNT_ARGS_FILE", argsFile)).To(Succeed())
+				DeferCleanup(func() {
+					_ = os.Unsetenv("MOUNT_ARGS_FILE")
+				})
+
+				originalPath := os.Getenv("PATH")
+				Expect(os.Setenv("PATH", tempDir+string(os.PathListSeparator)+originalPath)).To(Succeed())
+				DeferCleanup(func() {
+					_ = os.Setenv("PATH", originalPath)
+				})
+
+				fakeMount := filepath.Join(tempDir, "mount")
+				Expect(os.WriteFile(fakeMount, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$MOUNT_ARGS_FILE\"\nexit 0\n"), 0755)).To(Succeed())
+
+				isMountedPatch := gomonkey.ApplyFunc(utils.IsMounted, func(absPath string) (bool, error) {
+					return false, os.ErrNotExist
+				})
+				defer isMountedPatch.Reset()
+				mountReadyPatch := gomonkey.ApplyFunc(utils.CheckMountReadyAndSubPathExist, func(string, string, string) error {
+					return nil
+				})
+				defer mountReadyPatch.Reset()
+
+				testCases := []struct {
+					name     string
+					readonly bool
+					mode     csi.VolumeCapability_AccessMode_Mode
+					wantRO   bool
+				}{
+					{name: "readonly request with RWX capability", readonly: true, mode: csi.VolumeCapability_AccessMode_MULTI_NODE_MULTI_WRITER, wantRO: true},
+					{name: "writable request with RWX capability", readonly: false, mode: csi.VolumeCapability_AccessMode_MULTI_NODE_MULTI_WRITER, wantRO: false},
+					{name: "single node reader only capability", readonly: false, mode: csi.VolumeCapability_AccessMode_SINGLE_NODE_READER_ONLY, wantRO: true},
+					{name: "multi node reader only capability", readonly: false, mode: csi.VolumeCapability_AccessMode_MULTI_NODE_READER_ONLY, wantRO: true},
+				}
+
+				for i, testCase := range testCases {
+					By(testCase.name)
+					_ = os.Remove(argsFile)
+					targetPath := filepath.Join(tempDir, fmt.Sprintf("target-%d", i))
+					req := &csi.NodePublishVolumeRequest{
+						VolumeId:   testVolumeID,
+						TargetPath: targetPath,
+						Readonly:   testCase.readonly,
+						VolumeCapability: &csi.VolumeCapability{
+							AccessMode: &csi.VolumeCapability_AccessMode{
+								Mode: testCase.mode,
+							},
+						},
+						VolumeContext: map[string]string{
+							common.VolumeAttrFluidPath: fluidPath,
+						},
+					}
+
+					resp, err := ns.NodePublishVolume(context.Background(), req)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(resp).NotTo(BeNil())
+
+					argsBytes, err := os.ReadFile(argsFile)
+					Expect(err).NotTo(HaveOccurred())
+					args := strings.Split(strings.TrimSpace(string(argsBytes)), "\n")
+					if testCase.wantRO {
+						Expect(args).To(ContainElement("ro"))
+					} else {
+						Expect(args).NotTo(ContainElement("ro"))
+					}
+				}
+			})
+
 			It("should set readonly option for MULTI_NODE_READER_ONLY mode", func() {
 				req := &csi.NodePublishVolumeRequest{
 					VolumeId:   testVolumeID,
