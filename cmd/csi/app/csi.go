@@ -48,8 +48,6 @@ var (
 	nodeID                string
 	metricsAddr           string
 	pprofAddr             string
-	pruneFs               []string
-	prunePath             string
 	kubeletKubeConfigPath string
 )
 
@@ -83,8 +81,6 @@ func init() {
 		ErrorAndExit(err)
 	}
 
-	startCmd.Flags().StringSliceVarP(&pruneFs, "prune-fs", "", []string{"fuse.alluxio-fuse", "fuse.jindofs-fuse", "fuse.juicefs", "ossfs"}, "Prune fs to add in /etc/updatedb.conf, separated by comma")
-	startCmd.Flags().StringVarP(&prunePath, "prune-path", "", "/runtime-mnt", "Prune path to add in /etc/updatedb.conf")
 	startCmd.Flags().StringVarP(&metricsAddr, "metrics-addr", "", ":8080", "The address the metrics endpoint binds to.")
 	startCmd.Flags().StringVarP(&pprofAddr, "pprof-addr", "", "", "The address for pprof to use while exporting profiling results")
 	startCmd.Flags().StringVarP(&kubeletKubeConfigPath, "kubelet-kube-config", "", "/etc/kubernetes/kubelet.conf", "The file path to kubelet kube config")
@@ -129,8 +125,6 @@ func handle() {
 		Config: config.Config{
 			NodeId:            nodeID,
 			Endpoint:          endpoint,
-			PruneFs:           pruneFs,
-			PrunePath:         prunePath,
 			KubeletConfigPath: kubeletKubeConfigPath,
 		},
 		VolumeLocks: utils.NewVolumeLocks(),
