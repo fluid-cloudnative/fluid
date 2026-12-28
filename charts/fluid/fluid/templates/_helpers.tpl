@@ -169,3 +169,47 @@ Check if feature gate DataflowAffinity is enabled in the featureGates.
   value: {{ .Values.runtime.syncScheduleInfoNodeExcludeSelector | quote }}
 {{- end }}
 {{- end -}}
+
+
+{{/* Shared security settings for webhook and controller Pods. */}}
+{{- define "fluid.controlplane.podSecurityContext" -}}
+securityContext:
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+{{- end -}}
+
+{{- define "fluid.controlplane.containerSecurityContext" -}}
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+{{- end -}}
+
+{{/* Helm and generated values must use writable storage under a read-only root. */}}
+{{- define "fluid.controllers.envs.writableDirectories" -}}
+- name: TMPDIR
+  value: /tmp
+- name: HOME
+  value: /tmp/fluid-home
+- name: HELM_CACHE_HOME
+  value: /tmp/fluid-home/.cache/helm
+- name: HELM_CONFIG_HOME
+  value: /tmp/fluid-home/.config/helm
+- name: HELM_DATA_HOME
+  value: /tmp/fluid-home/.local/share/helm
+{{- end -}}
+
+{{- define "fluid.controlplane.tmpVolumeMount" -}}
+- name: tmp
+  mountPath: /tmp
+{{- end -}}
+
+{{- define "fluid.controlplane.tmpVolume" -}}
+- name: tmp
+  emptyDir: {}
+{{- end -}}
