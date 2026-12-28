@@ -19,7 +19,4 @@ package thin
 const (
 	// PodRoleType   = "role"
 	workerPodRole = "thin-worker"
-
-	MetadataSyncNotDoneMsg               = "[Calculating]"
-	CheckMetadataSyncDoneTimeoutMillisec = 500
 )
