@@ -73,7 +73,6 @@ csi:
     kubeConfigFile: /etc/kubernetes/kubelet.conf
     certDir: /var/lib/kubelet/pki
     rootDir: /var/lib/kubelet
-  pruneFs: fuse.alluxio-fuse,fuse.jindofs-fuse,fuse.juicefs,ossfs,alifuse.aliyun-alinas-efc
   recoverWarningThreshold: 50
   # default method is "bindMount", "symlink" is also support
   # Notice: if use nodePublishMethod symlink, fuse recovery is not support

@@ -26,7 +26,5 @@ type RunningContext struct {
 type Config struct {
 	NodeId            string
 	Endpoint          string
-	PruneFs           []string
-	PrunePath         string
 	KubeletConfigPath string
 }
