@@ -184,8 +184,22 @@ func (r *FuseRecover) recoverBrokenMount(point mountinfo.MountPoint) (err error)
 	if err := r.Mount(point.SourcePath, point.MountPath, "none", mountOption); err != nil {
 		// Warning: Mount failure is recoverable - will retry on next cycle
 		glog.Warningf("FuseRecovery: bind mount failed, mountPath=%s source=%s error=%v", point.MountPath, point.SourcePath, err)
+		return nil
 	}
-	return
+
+	// Match NodePublishVolume: rebind inherits shared from the FUSE root; flip
+	// the recovered pod target to rslave so kubelet subPath binds stay local.
+	execer := r.Exec
+	if execer == nil {
+		execer = k8sexec.New()
+	}
+	if out, mErr := execer.Command("mount", "--make-rslave", point.MountPath).CombinedOutput(); mErr != nil {
+		// Warning only: bind already succeeded; rslave can be retried next cycle.
+		glog.Warningf("FuseRecovery: make-rslave failed, mountPath=%s error=%v output=%s", point.MountPath, mErr, string(out))
+	} else {
+		glog.V(3).Infof("FuseRecovery: succeed in make-rslave %s", point.MountPath)
+	}
+	return nil
 }
 
 // check mountpoint count
