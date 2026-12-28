@@ -7999,7 +7999,7 @@ func schema_fluid_cloudnative_fluid_api_v1alpha1_ThinRuntimeSpec(ref common.Refe
 					},
 					"management": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RuntimeManagement defines policies when managing the runtime",
+							Description: "RuntimeManagement defines policies when managing the runtime. MetadataSyncPolicy is retained for API compatibility and is ignored by ThinRuntime.",
 							Default:     map[string]interface{}{},
 							Ref:         ref("github.com/fluid-cloudnative/fluid/api/v1alpha1.RuntimeManagement"),
 						},
