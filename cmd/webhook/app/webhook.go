@@ -31,6 +31,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
@@ -191,6 +192,13 @@ func handle() {
 	}
 
 	setupLog.Info("Register Handler")
+
+	// Liveness checks only the process; cache sync and CA bundle readiness must
+	// not trigger restarts during transient Kubernetes API failures.
+	if err := mgr.AddHealthzCheck("ping", healthz.Ping); err != nil {
+		setupLog.Error(err, "register webhook liveness check failed")
+		os.Exit(1)
+	}
 
 	if err := mgr.AddReadyzCheck("cache-sync", cacheReady); err != nil {
 		setupLog.Error(err, "register cache readiness check failed")
