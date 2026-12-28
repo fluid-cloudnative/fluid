@@ -17,6 +17,7 @@ limitations under the License.
 package utils
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -226,4 +227,22 @@ func TestConvertDashToUnderscore(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckValidateEnvNameConcurrent(t *testing.T) {
+	const goroutines = 16
+	var wg sync.WaitGroup
+	wg.Add(goroutines)
+	for i := 0; i < goroutines; i++ {
+		go func(id int) {
+			defer wg.Done()
+			if err := CheckValidateEnvName("VALID_ENV_NAME"); err != nil {
+				t.Errorf("goroutine %d: unexpected error for valid name: %v", id, err)
+			}
+			if err := CheckValidateEnvName("1INVALID"); err == nil {
+				t.Errorf("goroutine %d: expected error for invalid name", id)
+			}
+		}(i)
+	}
+	wg.Wait()
 }
