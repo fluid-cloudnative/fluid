@@ -35,10 +35,12 @@ spec:
 {{ toYaml .Values.runtime.alluxio.tolerations | indent 6}}
       {{- end }}
       #hostNetwork: true
+      {{- include "fluid.controlplane.podSecurityContext" . | nindent 6 }}
       containers:
       - image: {{ include "fluid.controlplane.imageTransform" (list .Values.runtime.alluxio.controller.imagePrefix .Values.runtime.alluxio.controller.imageName .Values.runtime.alluxio.controller.imageTag . ) }}
         imagePullPolicy: IfNotPresent
         name: manager
+        {{- include "fluid.controlplane.containerSecurityContext" . | nindent 8 }}
         command: ["alluxioruntime-controller", "start"]
         args:
           - --development=false
@@ -56,6 +58,7 @@ spec:
           - --feature-gates={{ .Values.runtime.alluxio.featureGates }}
           {{- end }}
         env:
+          {{- include "fluid.controllers.envs.writableDirectories" . | nindent 10 }}
           {{- if .Values.workdir }}
           - name: FLUID_WORKDIR
             value: {{ .Values.workdir | quote }}
@@ -108,4 +111,8 @@ spec:
           protocol: TCP
         resources:
           {{- include "fluid.controlplane.resources" (list $ .Values.runtime.alluxio.resources) | nindent 10 }}
+        volumeMounts:
+          {{- include "fluid.controlplane.tmpVolumeMount" . | nindent 10 }}
+      volumes:
+        {{- include "fluid.controlplane.tmpVolume" . | nindent 8 }}
       terminationGracePeriodSeconds: 10

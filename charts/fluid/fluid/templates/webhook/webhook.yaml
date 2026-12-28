@@ -26,10 +26,12 @@ spec:
       {{- end }}
       serviceAccountName: fluid-webhook
       {{ include "fluid.controlplane.affinity" . | nindent 6}}
+      {{- include "fluid.controlplane.podSecurityContext" . | nindent 6 }}
       containers:
       - image: {{ include "fluid.controlplane.imageTransform" (list .Values.webhook.imagePrefix .Values.webhook.imageName .Values.webhook.imageTag . ) }}
         imagePullPolicy: IfNotPresent
         name: manager
+        {{- include "fluid.controlplane.containerSecurityContext" . | nindent 8 }}
         command: ["fluid-webhook", "start"]
         args:
           - --development=false
@@ -91,9 +93,15 @@ spec:
         resources:
           {{- include "fluid.controlplane.resources" (list $ .Values.webhook.resources) | nindent 10 }}
         volumeMounts:
+          {{- include "fluid.controlplane.tmpVolumeMount" . | nindent 10 }}
+          - name: webhook-certs
+            mountPath: /etc/k8s-webhook-server/certs
           - mountPath: /etc/fluid
             name: webhook-plugins
       volumes:
+        {{- include "fluid.controlplane.tmpVolume" . | nindent 8 }}
+        - name: webhook-certs
+          emptyDir: {}
         - name: webhook-plugins
           configMap:
             name: webhook-plugins
