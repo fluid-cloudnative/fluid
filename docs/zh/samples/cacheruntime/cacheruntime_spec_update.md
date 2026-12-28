@@ -6,11 +6,11 @@
 以及 CacheRuntime 所用的 CacheRuntimeClass 如何在 CacheRuntime 首次部署时被固定下来。
 
 当前版本会把以下三个字段同步到已有组件：
-- **容器镜像** (`runtimeVersion`)
+- **容器镜像** (`runtimeVersion.image` 和 `runtimeVersion.imageTag`)
 - **资源限制** (`resources`)
 - **副本数** (`replicas`)
 
-其他字段的修改**不会同步到 AdvancedStatefulSet**，需要重新部署才能生效。
+修改其他任何字段的更新**会被 Fluid webhook 拒绝**（见第 5 节），这类字段只能通过删除并重建 CacheRuntime 来修改。
 
 ---
 
@@ -18,12 +18,12 @@
 
 | 组件 | 工作负载类型 | 字段更新支持 |
 |------|-------------|------------|
-| **Master** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion`、`resources` 和 `replicas` |
-| **Worker** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion`、`resources` 和 `replicas` |
-| **Client** | DaemonSet | ❌ 不支持（任何变更都需重新部署） |
+| **Master** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` |
+| **Worker** | AdvancedStatefulSet | ✅ 支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` |
+| **Client** | DaemonSet | ❌ 不支持（修改任何 Client 字段的更新都会被拒绝） |
 
 **说明**：
-- Master 和 Worker 的 `runtimeVersion`、`resources` 和 `replicas` 字段修改会自动同步到 AdvancedStatefulSet
+- Master 和 Worker 的 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` 字段修改会自动同步到 AdvancedStatefulSet
 - Fluid 自带的 AdvancedStatefulSet 控制器只能原地更新镜像（会重启容器）。修改 `resources` 会重建 Pod，内存和
   `emptyDir` 中的缓存随之丢失
 - Client 组件使用 DaemonSet，不支持动态更新
@@ -39,6 +39,8 @@
 **支持字段**:
 - `image`: 镜像名称
 - `imageTag`: 镜像标签
+
+`imagePullPolicy` 不会同步到运行中的组件，因此 webhook 会拒绝对它的修改。
 
 **示例**:
 ```yaml
@@ -212,8 +214,9 @@ ConfigMap `fluid-runtime-class-snapshot-<runtime 名称>`，该 ConfigMap 归属
 
 - **修改或删除 CacheRuntimeClass** 只影响之后创建的 CacheRuntime。已有 CacheRuntime 即使其 class 被删除也能
   继续工作。如需让已有 CacheRuntime 使用新的 class，请重建它。
-- **修改已有 CacheRuntime 的 `runtimeClassName`** 不会生效：它仍绑定原来的快照，Fluid 会发出 `RuntimeClassChanged`
-  Warning event。如需使用其他 class，请重建 CacheRuntime。
+- **修改已有 CacheRuntime 的 `runtimeClassName`** 会被 webhook 拒绝（见第 5 节）。如果修改仍被接受（例如关闭了
+  webhook），也不会生效：它仍绑定原来的快照，Fluid 会发出 `RuntimeClassChanged` Warning event。如需使用其他
+  class，请重建 CacheRuntime。
 
 ### 恢复损坏的快照
 
@@ -242,11 +245,21 @@ kubectl get cm fluid-runtime-class-snapshot-my-cache -o jsonpath='{.data.runtime
 
 ## 5. 不支持更新的字段
 
-**第 3 节未列出的字段一律不支持在创建后更新**，修改后不会同步到 AdvancedStatefulSet。
+**第 3 节未列出的字段一律不支持在创建后更新**：控制器只在创建组件时读取它们。`tieredStore` 是最糟的情况：修改后的配额会写入运行时 ConfigMap，而 Worker Pod 的 tmpfs `sizeLimit` 仍是创建时的值，这个不一致要等到 Worker 重启时才会暴露。
+
+因此 Fluid webhook 会在准入阶段拒绝这类更新，并列出每个不允许修改的字段：
+
+```bash
+$ kubectl patch cacheruntime demo --type merge -p '{"spec":{"worker":{"tieredStore":{"levels":[{"processMemory":{"quota":"4Gi"}}]}}}}'
+Error from server (Forbidden): admission webhook "update.cacheruntime.fluid.io" denied the request: only master/worker replicas, resources, runtimeVersion.image and runtimeVersion.imageTag can be updated in place: spec.worker.tieredStore: Forbidden: field is immutable
+```
 
 **说明**：
-- 这类字段修改后，需要重新部署 CacheRuntime 才能生效
-- 系统不会自动检测或同步这类变更
+- 要修改这类字段，需要删除 CacheRuntime 后重新创建
+- 只比较 `spec`。对 `metadata` 和 `status` 的写入（例如控制器自己更新 finalizer 和 condition）不会被拒绝；`kubectl scale` 走 scale 子资源，也不会被检查
+- 该检查由 Fluid webhook 完成（`webhook.enabled`，默认开启）。关闭 webhook 后，这类更新会被接受并静默忽略。`webhook.cacheRuntimeValidation.failurePolicy`（默认 `Fail`）决定 webhook 不可达时 CacheRuntime 的更新是被拒绝还是不经检查放行
+- ⚠️ 设为 `Fail` 时，webhook 不可达期间所有 CacheRuntime 更新都会被拒绝，包括控制器自己的更新：控制器无法移除 finalizer，被删除的 CacheRuntime 会一直处于 `Terminating`，其组件的清理也随之延后，直到 webhook 恢复。首次安装此 webhook 的 `helm upgrade` 过程中也是如此：新的 webhook Pod 就绪前，旧 Pod 会返回 404，caBundle 也尚未写入。如果无法接受，可将 `failurePolicy` 设为 `Ignore`，代价是 webhook 不可达期间更新不经检查直接放行
+- ⚠️ **升级**：请升级整个 chart，不要只替换 webhook 镜像。webhook 需要 ValidatingWebhookConfiguration `fluid-cacheruntime-validating-webhook`，以及对它 get、patch、list、watch 的 RBAC 权限，两者都由 chart 提供。缺少该权限时 webhook 无法启动，它同时负责的 Pod 注入也会随之停止
 
 ---
 
@@ -254,13 +267,13 @@ kubectl get cm fluid-runtime-class-snapshot-my-cache -o jsonpath='{.data.runtime
 
 | 字段 | 是否支持更新 | 更新方式 |
 |------|------------|---------|
-| `runtimeVersion` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（重启容器） |
+| `runtimeVersion.image`、`runtimeVersion.imageTag` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（重启容器） |
 | `resources` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（重建 Pod） |
 | `replicas` | ✅ 支持 | 自动同步到 AdvancedStatefulSet（缩容会丢失该 Worker 上的缓存） |
-| 其他所有字段 | ❌ 不支持 | 不会同步，需重新部署 |
+| 其他所有字段 | ❌ 不支持 | 被 webhook 拒绝，需删除并重建 CacheRuntime |
 
 **关键要点**：
-1. 当前版本支持 `runtimeVersion`、`resources` 和 `replicas` 三个字段的动态更新
+1. 当前版本支持 `runtimeVersion.image`、`runtimeVersion.imageTag`、`resources` 和 `replicas` 的动态更新
 2. 仅通过 `runtimeVersion` 更新镜像时，受影响的容器在原 Pod 内重启，进程内存中的缓存会丢失，`emptyDir` 中的缓存会保留。修改 `resources` 会重建 Pod，两处缓存都会丢失。
-3. 其他字段的修改不会生效，必须重新部署
+3. 修改其他字段的更新会被 webhook 拒绝，需删除并重建 CacheRuntime
 4. CacheRuntime 绑定的是其首次部署时的 CacheRuntimeClass；修改 class 只影响之后创建的 CacheRuntime
