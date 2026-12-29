@@ -45,7 +45,6 @@ type ThinEngine struct {
 	Recorder record.EventRecorder
 	//When reaching this gracefulShutdownLimits, the system is forced to clean up.
 	gracefulShutdownLimits int32
-	MetadataSyncDoneCh     chan base.MetadataSyncResult
 	runtimeInfo            base.RuntimeInfoInterface
 	UnitTest               bool
 	retryShutdown          int32
@@ -85,7 +84,6 @@ func buildThinEngine(id string, ctx cruntime.ReconcileRequestContext) (base.Engi
 		engineImpl:             ctx.EngineImpl,
 		gracefulShutdownLimits: 5,
 		retryShutdown:          0,
-		MetadataSyncDoneCh:     nil,
 	}
 
 	runtime := ctx.Runtime.(*datav1alpha1.ThinRuntime)

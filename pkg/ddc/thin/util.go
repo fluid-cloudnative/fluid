@@ -19,7 +19,6 @@ package thin
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
@@ -120,14 +119,6 @@ func (t *ThinEngine) GetRunningPodsOfDaemonset(dsName string, namespace string) 
 	}
 
 	return pods, nil
-}
-
-func (t *ThinEngine) getDataSetFileNum() (string, error) {
-	fileCount, err := t.TotalFileNums()
-	if err != nil {
-		return "", err
-	}
-	return strconv.FormatInt(fileCount, 10), err
 }
 
 func (t ThinEngine) getFuseConfigMapName() string {

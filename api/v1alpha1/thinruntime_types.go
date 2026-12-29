@@ -60,7 +60,8 @@ type ThinRuntimeSpec struct {
 	// +optional
 	Volumes []corev1.Volume `json:"volumes,omitempty"`
 
-	// RuntimeManagement defines policies when managing the runtime
+	// RuntimeManagement defines policies when managing the runtime.
+	// MetadataSyncPolicy is retained for API compatibility and is ignored by ThinRuntime.
 	// +optional
 	RuntimeManagement RuntimeManagement `json:"management,omitempty"`
 

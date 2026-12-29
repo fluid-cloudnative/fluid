@@ -20,57 +20,10 @@ import (
 	"fmt"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
-	"github.com/fluid-cloudnative/fluid/pkg/common"
-	"github.com/fluid-cloudnative/fluid/pkg/ddc/thin/operations"
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/kubeclient"
 	securityutil "github.com/fluid-cloudnative/fluid/pkg/utils/security"
 )
-
-func (t *ThinEngine) totalStorageBytesInternal() (total int64, err error) {
-	stsName := t.getFuseName()
-	pods, err := t.GetRunningPodsOfDaemonset(stsName, t.namespace)
-	if err != nil || len(pods) == 0 {
-		return
-	}
-	fileUtils := operations.NewThinFileUtils(pods[0].Name, common.ThinFuseContainer, t.namespace, t.Log)
-	total, err = fileUtils.GetUsedSpace(t.getTargetPath())
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-func (t *ThinEngine) totalFileNumsInternal() (fileCount int64, err error) {
-	stsName := t.getFuseName()
-	pods, err := t.GetRunningPodsOfDaemonset(stsName, t.namespace)
-	if err != nil || len(pods) == 0 {
-		return
-	}
-	fileUtils := operations.NewThinFileUtils(pods[0].Name, common.ThinFuseContainer, t.namespace, t.Log)
-	fileCount, err = fileUtils.GetFileCount(t.getTargetPath())
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-func (t *ThinEngine) usedSpaceInternal() (usedSpace int64, err error) {
-	stsName := t.getFuseName()
-	pods, err := t.GetRunningPodsOfDaemonset(stsName, t.namespace)
-	if err != nil || len(pods) == 0 {
-		return
-	}
-	fileUtils := operations.NewThinFileUtils(pods[0].Name, common.ThinFuseContainer, t.namespace, t.Log)
-	usedSpace, err = fileUtils.GetUsedSpace(t.getTargetPath())
-	if err != nil {
-		return
-	}
-
-	return
-}
 
 // genFuseMountOptions extracts mount options needed by Thin FUSE from mount info, including options and encrypt options. If extractEncryptOptions is set to false,
 // encrypt options will be skipped and won't be extracted
