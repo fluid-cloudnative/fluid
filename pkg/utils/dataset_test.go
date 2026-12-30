@@ -364,6 +364,7 @@ var _ = Describe("UpdateMountStatus", func() {
 			Expect(updatedDataset.Status.Conditions).To(ContainElement(
 				And(
 					HaveField("Type", datav1alpha1.DatasetUpdating),
+					HaveField("Status", corev1.ConditionTrue),
 					HaveField("Message", "The ddc runtime is updating."),
 				),
 			))
@@ -377,6 +378,13 @@ var _ = Describe("UpdateMountStatus", func() {
 					Name:      mockDatasetName,
 					Namespace: mockDatasetNamespace,
 				},
+				Status: datav1alpha1.DatasetStatus{
+					Phase: datav1alpha1.UpdatingDatasetPhase,
+					Conditions: []datav1alpha1.DatasetCondition{
+						{Type: datav1alpha1.DatasetReady, Status: corev1.ConditionTrue},
+						{Type: datav1alpha1.DatasetUpdating, Status: corev1.ConditionTrue},
+					},
+				},
 			}
 			scheme.AddKnownTypes(datav1alpha1.GroupVersion, dataset)
 			fakeClient := fake.NewFakeClientWithScheme(scheme, dataset)
@@ -387,9 +395,15 @@ var _ = Describe("UpdateMountStatus", func() {
 			updatedDataset, getErr := GetDataset(fakeClient, mockDatasetName, mockDatasetNamespace)
 			Expect(getErr).NotTo(HaveOccurred())
 			Expect(updatedDataset.Status.Phase).To(Equal(datav1alpha1.BoundDatasetPhase))
-			Expect(updatedDataset.Status.Conditions).To(ContainElement(
+			Expect(updatedDataset.Status.Conditions).To(ConsistOf(
 				And(
 					HaveField("Type", datav1alpha1.DatasetReady),
+					HaveField("Status", corev1.ConditionTrue),
+					HaveField("Message", "The ddc runtime has updated completely."),
+				),
+				And(
+					HaveField("Type", datav1alpha1.DatasetUpdating),
+					HaveField("Status", corev1.ConditionFalse),
 					HaveField("Message", "The ddc runtime has updated completely."),
 				),
 			))

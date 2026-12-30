@@ -180,7 +180,11 @@ func UpdateMountStatus(client client.Client, name string, namespace string, phas
 			datasetToUpdate.Status.Mounts = datasetToUpdate.Spec.Mounts
 			cond = NewDatasetCondition(datav1alpha1.DatasetReady, datav1alpha1.DatasetReadyReason,
 				"The ddc runtime has updated completely.",
-				corev1.ConditionFalse)
+				corev1.ConditionTrue)
+			datasetToUpdate.Status.Conditions = UpdateDatasetCondition(datasetToUpdate.Status.Conditions,
+				NewDatasetCondition(datav1alpha1.DatasetUpdating, datav1alpha1.DatasetUpdatingReason,
+					"The ddc runtime has updated completely.",
+					corev1.ConditionFalse))
 		default:
 			return fmt.Errorf("cannot change dataset phase to %s", phase)
 		}
