@@ -76,7 +76,7 @@ func parseMountInfoLine(line string) *Mount {
 		if peerGroupTag, peerGroup, err := peerGroupFromString(fields[n]); err != nil {
 			glog.V(0).Infof("WARNING: fail to parse peer group info from mount point %s's option %s: %v", mnt.MountPath, fields[n], err)
 			return nil
-		} else if peerGroupTag == "shared" || peerGroupTag == "master" {
+		} else if peerGroupTag == "shared" || peerGroupTag == "master" || peerGroupTag == "propagate_from" {
 			mnt.PeerGroups[peerGroup] = true
 		}
 	}
@@ -176,7 +176,7 @@ func peerGroupFromString(str string) (peerGroupTag string, peerGroup int, err er
 		err = fmt.Errorf("%s is not a peer group tag", str)
 		return
 	}
-	if fields[0] != "shared" && fields[0] != "master" {
+	if fields[0] != "shared" && fields[0] != "master" && fields[0] != "propagate_from" {
 		err = fmt.Errorf("%s is not a legal peer group tag", fields[0])
 		return
 	}

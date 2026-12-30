@@ -172,6 +172,14 @@ another invalid line
 				Expect(mnt.PeerGroups[478]).To(BeTrue())
 			})
 
+			It("should parse mount with propagate_from", func() {
+				line := "1764 1620 0:388 / /runtime-mnt/juicefs/default/jfsdemo/juicefs-fuse ro,relatime master:475 propagate_from:478 - fuse.juicefs JuiceFS:minio ro,user_id=0,group_id=0,default_permissions,allow_other"
+
+				mnt := parseMountInfoLine(line)
+				Expect(mnt).NotTo(BeNil())
+				Expect(mnt.PeerGroups).To(Equal(map[int]bool{475: true, 478: true}))
+			})
+
 			It("should parse mount with rw flag as not readonly", func() {
 				line := "15 0 259:3 / / rw,relatime shared:1 - ext4 /dev/root rw,data=ordered"
 
