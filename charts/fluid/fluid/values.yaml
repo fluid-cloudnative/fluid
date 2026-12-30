@@ -13,7 +13,7 @@ image:
 
 # Default registry, namespace and version tag for images managed by fluid
 imagePrefix: &defaultImagePrefix fluidcloudnative
-version: &defaultVersion v1.1.0-71fce80bb
+version: &defaultVersion v1.1.0-05778910
 
 crdUpgrade:
   enabled: true
