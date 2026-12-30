@@ -590,19 +590,4 @@ var _ = Describe("ThinEngine Health Check", Label("pkg.ddc.thin.health_check_tes
 		})
 	})
 
-	Describe("ThinEngine.getDataSetFileNum", func() {
-		It("returns an empty count when no running fuse pod can be found", func() {
-			engine := &ThinEngine{
-				Client:    fake.NewFakeClientWithScheme(testScheme),
-				Log:       fake.NullLogger(),
-				name:      healthCheckTestName,
-				namespace: healthCheckTestNamespace,
-			}
-
-			count, err := engine.getDataSetFileNum()
-
-			Expect(err).To(HaveOccurred())
-			Expect(count).To(BeEmpty())
-		})
-	})
 })

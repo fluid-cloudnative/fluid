@@ -18,7 +18,6 @@ package jindo
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/helm"
@@ -61,18 +60,12 @@ func (e *JindoEngine) generateJindoValueFile() (valueFileName string, err error)
 	if err != nil {
 		return
 	}
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-values.yaml", e.name, e.engineImpl))
+	valueFileName, err = utils.WriteTempFile(fmt.Sprintf("%s-%s-values.yaml", e.name, e.engineImpl), data)
 	if err != nil {
-		e.Log.Error(err, "failed to create value file", "valueFile", valueFile.Name())
-		return valueFileName, err
-	}
-	valueFileName = valueFile.Name()
-	e.Log.V(1).Info("Save the values file", "valueFile", valueFileName)
-
-	err = os.WriteFile(valueFileName, data, 0400)
-	if err != nil {
+		e.Log.Error(err, "failed to create value file")
 		return
 	}
+	e.Log.V(1).Info("Save the values file", "valueFile", valueFileName)
 
 	runtimeInfo := e.runtimeInfo
 	ownerDatasetId := utils.GetDatasetId(runtimeInfo.GetNamespace(), runtimeInfo.GetName(), runtimeInfo.GetOwnerDatasetUID())

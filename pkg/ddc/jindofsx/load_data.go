@@ -18,7 +18,6 @@ package jindofsx
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/fluid-cloudnative/fluid/pkg/dataflow"
@@ -92,15 +91,7 @@ func (e *JindoFSxEngine) generateDataLoadValueFile(r cruntime.ReconcileRequestCo
 		return
 	}
 
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name))
-	if err != nil {
-		return
-	}
-	err = os.WriteFile(valueFile.Name(), data, 0o400)
-	if err != nil {
-		return
-	}
-	return valueFile.Name(), nil
+	return utils.WriteTempFile(fmt.Sprintf("%s-%s-loader-values.yaml", dataload.Namespace, dataload.Name), data)
 }
 
 func (e *JindoFSxEngine) genDataLoadValue(image string, runtime *datav1alpha1.JindoRuntime, targetDataset *datav1alpha1.Dataset,

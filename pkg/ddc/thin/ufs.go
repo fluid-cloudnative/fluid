@@ -29,8 +29,10 @@ import (
 	"github.com/fluid-cloudnative/fluid/pkg/utils/kubeclient"
 )
 
+// ThinRuntime does not collect storage or file statistics.
+// These no-op methods satisfy the shared engine interface.
 func (t *ThinEngine) UsedStorageBytes() (int64, error) {
-	return t.usedSpaceInternal()
+	return 0, nil
 }
 
 func (t *ThinEngine) FreeStorageBytes() (int64, error) {
@@ -38,11 +40,11 @@ func (t *ThinEngine) FreeStorageBytes() (int64, error) {
 }
 
 func (t *ThinEngine) TotalStorageBytes() (int64, error) {
-	return t.totalStorageBytesInternal()
+	return 0, nil
 }
 
 func (t *ThinEngine) TotalFileNums() (int64, error) {
-	return t.totalFileNumsInternal()
+	return 0, nil
 }
 
 func (t ThinEngine) ShouldCheckUFS() (should bool, err error) {

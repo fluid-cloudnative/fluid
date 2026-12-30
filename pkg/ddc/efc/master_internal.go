@@ -18,7 +18,6 @@ package efc
 
 import (
 	"fmt"
-	"os"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
@@ -81,19 +80,12 @@ func (e *EFCEngine) generateEFCValueFile(runtime *datav1alpha1.EFCRuntime) (valu
 	}
 
 	//2. Get the template value file
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-values.yaml", e.name, e.engineImpl))
+	valueFileName, err = utils.WriteTempFile(fmt.Sprintf("%s-%s-values.yaml", e.name, e.engineImpl), data)
 	if err != nil {
-		e.Log.Error(err, "failed to create value file", "valueFile", valueFile.Name())
-		return valueFileName, err
-	}
-
-	valueFileName = valueFile.Name()
-	e.Log.V(1).Info("Save the values file", "valueFile", valueFileName)
-
-	err = os.WriteFile(valueFileName, data, 0400)
-	if err != nil {
+		e.Log.Error(err, "failed to create value file")
 		return
 	}
+	e.Log.V(1).Info("Save the values file", "valueFile", valueFileName)
 
 	//3. Save the configfile into configmap
 	runtimeInfo := e.runtimeInfo

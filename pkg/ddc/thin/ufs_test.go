@@ -17,7 +17,6 @@
 package thin
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -27,189 +26,24 @@ import (
 	"github.com/fluid-cloudnative/fluid/pkg/utils"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/fake"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/kubeclient"
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func mockExecCommandInContainerForTotalFileNums() (stdout string, stderr string, err error) {
-	r := `1331167`
-	return r, "", nil
-}
-
-func mockExecCommandInContainerForUsedStorageBytes() (stdout string, stderr string, err error) {
-	r := `nfs:test 207300683100160  41460043776 207259223056384   1% /data`
-	return r, "", nil
-}
-
-func TestTotalStorageBytes(t *testing.T) {
-	ds := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse",
-			Namespace: "fluid",
-		},
-		Spec: appsv1.DaemonSetSpec{
-			Selector: &metav1.LabelSelector{
-				MatchLabels: map[string]string{"a": "b"},
-			},
-		},
-	}
-	var pod = &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse-0",
-			Namespace: "fluid",
-			Labels:    map[string]string{"a": "b"},
-		},
-		Status: corev1.PodStatus{
-			Phase: corev1.PodRunning,
-			Conditions: []corev1.PodCondition{{
-				Type:   corev1.PodReady,
-				Status: corev1.ConditionTrue,
-			}},
-		},
-	}
-
-	podList := &corev1.PodList{
-		Items: []corev1.Pod{*pod},
-	}
-	runtimeObjs := []runtime.Object{}
-	runtimeObjs = append(runtimeObjs, ds, pod)
-	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(appsv1.SchemeGroupVersion, ds)
-	scheme.AddKnownTypes(corev1.SchemeGroupVersion, pod)
-	scheme.AddKnownTypes(corev1.SchemeGroupVersion, podList)
-	fakeClient := fake.NewFakeClientWithScheme(scheme, runtimeObjs...)
-	type fields struct {
-		runtime   *datav1alpha1.ThinRuntime
-		name      string
-		namespace string
-	}
-	tests := []struct {
-		name      string
-		fields    fields
-		wantValue int64
-		wantErr   bool
-	}{
-		{
-			name: "test",
-			fields: fields{
-				name:      "test",
-				namespace: "fluid",
-				runtime: &datav1alpha1.ThinRuntime{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test",
-						Namespace: "fluid",
-					},
-				},
-			},
-			wantValue: 41460043776,
-			wantErr:   false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := ThinEngine{
-				runtime:   tt.fields.runtime,
-				name:      tt.fields.name,
-				namespace: tt.fields.namespace,
-				Client:    fakeClient,
-				Log:       fake.NullLogger(),
-			}
-			patches := ApplyFunc(kubeclient.ExecCommandInContainerWithFullOutput, func(ctx context.Context, podName string, containerName string, namespace string, cmd []string) (string, string, error) {
-				stdout, stderr, err := mockExecCommandInContainerForUsedStorageBytes()
-				return stdout, stderr, err
-			})
-			defer patches.Reset()
-			gotValue, err := e.TotalStorageBytes()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ThinEngine.TotalStorageBytes() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if gotValue != tt.wantValue {
-				t.Errorf("ThinEngine.TotalStorageBytes() = %v, want %v", gotValue, tt.wantValue)
-			}
-		})
-	}
-}
-
-func TestTotalFileNums(t *testing.T) {
-	statefulSet := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse",
-			Namespace: "fluid",
-		},
-		Spec: appsv1.DaemonSetSpec{
-			Selector: &metav1.LabelSelector{
-				MatchLabels: map[string]string{"a": "b"},
-			},
-		},
-	}
-	var pod = &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse-0",
-			Namespace: "fluid",
-			Labels:    map[string]string{"a": "b"},
-		},
-		Status: corev1.PodStatus{
-			Phase: corev1.PodRunning,
-			Conditions: []corev1.PodCondition{{
-				Type:   corev1.PodReady,
-				Status: corev1.ConditionTrue,
-			}},
-		},
-	}
-	runtimeObjs := []runtime.Object{}
-	runtimeObjs = append(runtimeObjs, statefulSet, pod)
-	fakeClient := fake.NewFakeClientWithScheme(testScheme, runtimeObjs...)
-	type fields struct {
-		runtime   *datav1alpha1.ThinRuntime
-		name      string
-		namespace string
-	}
-	tests := []struct {
-		name      string
-		fields    fields
-		wantValue int64
-		wantErr   bool
-	}{
-		{
-			name: "test",
-			fields: fields{
-				name:      "test",
-				namespace: "fluid",
-				runtime: &datav1alpha1.ThinRuntime{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "spark",
-					},
-				},
-			},
-			wantValue: 1331167,
-			wantErr:   false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := ThinEngine{
-				runtime:   tt.fields.runtime,
-				name:      tt.fields.name,
-				namespace: tt.fields.namespace,
-				Log:       fake.NullLogger(),
-				Client:    fakeClient,
-			}
-			patches := ApplyFunc(kubeclient.ExecCommandInContainerWithFullOutput, func(ctx context.Context, podName string, containerName string, namespace string, cmd []string) (string, string, error) {
-				stdout, stderr, err := mockExecCommandInContainerForTotalFileNums()
-				return stdout, stderr, err
-			})
-			defer patches.Reset()
-			gotValue, err := e.TotalFileNums()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ThinEngine.TotalFileNums() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if gotValue != tt.wantValue {
-				t.Errorf("ThinEngine.TotalFileNums() = %v, want %v", gotValue, tt.wantValue)
+func TestThinEngine_StorageStatisticsDisabled(t *testing.T) {
+	// Statistics must not access Kubernetes even when no client is configured.
+	engine := &ThinEngine{}
+	for name, collect := range map[string]func() (int64, error){
+		"used":  engine.UsedStorageBytes,
+		"total": engine.TotalStorageBytes,
+		"files": engine.TotalFileNums,
+	} {
+		t.Run(name, func(t *testing.T) {
+			value, err := collect()
+			if err != nil || value != 0 {
+				t.Fatalf("statistics = (%d, %v), want (0, nil)", value, err)
 			}
 		})
 	}
@@ -352,96 +186,6 @@ func TestThinEngine_UpdateOnUFSChange(t *testing.T) {
 			}
 			if gotReady != tt.wantReady {
 				t.Errorf("UpdateOnUFSChange() gotReady = %v, want %v", gotReady, tt.wantReady)
-			}
-		})
-	}
-}
-
-func TestThinEngine_UsedStorageBytes(t *testing.T) {
-	ds := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse",
-			Namespace: "thin",
-		},
-		Spec: appsv1.DaemonSetSpec{
-			Selector: &metav1.LabelSelector{
-				MatchLabels: map[string]string{"a": "b"},
-			},
-		},
-		Status: appsv1.DaemonSetStatus{},
-	}
-
-	var pod = &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-fuse-0",
-			Namespace: "thin",
-			Labels:    map[string]string{"a": "b"},
-		},
-		Status: corev1.PodStatus{
-			Phase: corev1.PodRunning,
-			Conditions: []corev1.PodCondition{{
-				Type:   corev1.PodReady,
-				Status: corev1.ConditionTrue,
-			}},
-		},
-	}
-	podList := &corev1.PodList{
-		Items: []corev1.Pod{*pod},
-	}
-	runtimeObjs := []runtime.Object{}
-	runtimeObjs = append(runtimeObjs, ds, pod)
-	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(appsv1.SchemeGroupVersion, ds)
-	scheme.AddKnownTypes(corev1.SchemeGroupVersion, pod)
-	scheme.AddKnownTypes(corev1.SchemeGroupVersion, podList)
-	fakeClient := fake.NewFakeClientWithScheme(scheme, runtimeObjs...)
-	type fields struct {
-		runtime   *datav1alpha1.ThinRuntime
-		name      string
-		namespace string
-	}
-	tests := []struct {
-		name      string
-		fields    fields
-		wantValue int64
-		wantErr   bool
-	}{
-		{
-			name: "test",
-			fields: fields{
-				name:      "test",
-				namespace: "thin",
-				runtime: &datav1alpha1.ThinRuntime{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "spark",
-					},
-				},
-			},
-			wantValue: 41460043776,
-			wantErr:   false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			j := ThinEngine{
-				runtime:   tt.fields.runtime,
-				name:      tt.fields.name,
-				namespace: tt.fields.namespace,
-				Log:       fake.NullLogger(),
-				Client:    fakeClient,
-			}
-			patches := ApplyFunc(kubeclient.ExecCommandInContainerWithFullOutput, func(ctx context.Context, podName string, containerName string, namespace string, cmd []string) (string, string, error) {
-				stdout, stderr, err := mockExecCommandInContainerForUsedStorageBytes()
-				return stdout, stderr, err
-			})
-			defer patches.Reset()
-			gotValue, err := j.UsedStorageBytes()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ThinEngine.UsedStorageBytes() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if gotValue != tt.wantValue {
-				t.Errorf("ThinEngine.UsedStorageBytes() = %v, want %v", gotValue, tt.wantValue)
 			}
 		})
 	}

@@ -33,10 +33,12 @@ spec:
 {{ toYaml .Values.dataset.tolerations | indent 6}}
       {{- end }}
       #hostNetwork: true
+      {{- include "fluid.controlplane.podSecurityContext" . | nindent 6 }}
       containers:
       - image: {{ include "fluid.controlplane.imageTransform" (list .Values.dataset.controller.imagePrefix .Values.dataset.controller.imageName .Values.dataset.controller.imageTag . ) }}
         imagePullPolicy: IfNotPresent
         name: manager
+        {{- include "fluid.controlplane.containerSecurityContext" . | nindent 8 }}
         command: ["dataset-controller", "start"]
         args:
           - --development=false
@@ -49,6 +51,7 @@ spec:
           - --workqueue-qps={{ .Values.dataset.workQueueQPS }}
           - --workqueue-burst={{ .Values.dataset.workQueueBurst }}
         env:
+          {{- include "fluid.controllers.envs.writableDirectories" . | nindent 10 }}
           {{- if .Values.workdir }}
           - name: FLUID_WORKDIR
             value: {{ .Values.workdir | quote }}
@@ -83,4 +86,8 @@ spec:
           protocol: TCP
         resources:
           {{- include "fluid.controlplane.resources" (list $ .Values.dataset.resources) | nindent 10 }}
+        volumeMounts:
+          {{- include "fluid.controlplane.tmpVolumeMount" . | nindent 10 }}
+      volumes:
+        {{- include "fluid.controlplane.tmpVolume" . | nindent 8 }}
       terminationGracePeriodSeconds: 10

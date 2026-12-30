@@ -314,10 +314,9 @@ var _ = Describe("init function", func() {
 	It("should initialize registrations map with all components", func() {
 		Expect(registraions).NotTo(BeNil())
 		Expect(registraions).To(And(
-			HaveLen(3),
+			HaveLen(2),
 			HaveKey("plugins"),
 			HaveKey("recover"),
-			HaveKey("updatedbconf"),
 		))
 	})
 

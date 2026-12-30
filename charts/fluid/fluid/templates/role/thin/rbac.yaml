@@ -58,12 +58,6 @@ rules:
   - apiGroups:
     - ""
     resources:
-    - pods/exec
-    verbs:
-    - create
-  - apiGroups:
-    - ""
-    resources:
     - nodes
     verbs:
     - get

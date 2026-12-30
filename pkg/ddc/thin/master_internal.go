@@ -18,7 +18,6 @@ package thin
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -92,19 +91,12 @@ func (t *ThinEngine) generateThinValueFile(runtime *datav1alpha1.ThinRuntime, pr
 	}
 
 	//2. Get the template value file
-	valueFile, err := os.CreateTemp(os.TempDir(), fmt.Sprintf("%s-%s-values.yaml", t.name, t.engineImpl))
+	valueFileName, err = utils.WriteTempFile(fmt.Sprintf("%s-%s-values.yaml", t.name, t.engineImpl), data)
 	if err != nil {
-		t.Log.Error(err, "failed to create value file", "valueFile", valueFile.Name())
-		return valueFileName, err
-	}
-
-	valueFileName = valueFile.Name()
-	t.Log.Info("Save the values file", "valueFile", valueFileName)
-
-	err = os.WriteFile(valueFileName, data, 0400)
-	if err != nil {
+		t.Log.Error(err, "failed to create value file")
 		return
 	}
+	t.Log.Info("Save the values file", "valueFile", valueFileName)
 
 	if enableRuntimeHelmValueConfig {
 		//3. Save the configfile into configmap

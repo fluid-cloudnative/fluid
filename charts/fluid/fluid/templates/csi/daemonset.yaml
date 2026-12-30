@@ -75,10 +75,6 @@ spec:
           {{- if .Values.csi.featureGates }}
           - --feature-gates={{ .Values.csi.featureGates }}
           {{- end }}
-          {{- if .Values.csi.pruneFs }}
-          - --prune-fs={{ .Values.csi.pruneFs }}
-          {{- end }}
-          - --prune-path={{ .Values.runtime.mountRoot }}
           - "--pprof-addr=:6060"
         env:
           - name: NODE_ID
@@ -127,10 +123,6 @@ spec:
             readOnly: true
           {{- end }}
           {{- end }}
-          - name: updatedb-conf
-            mountPath: /host-etc/updatedb.conf
-          - name: updatedb-conf-bak
-            mountPath: /host-etc/updatedb.conf.bak
       volumes:
         - name: kubelet-dir
           hostPath:
@@ -161,12 +153,4 @@ spec:
             path: {{ .Values.runtime.mountRoot | quote }}
             type: DirectoryOrCreate
           name: fluid-src-dir
-        - hostPath:
-            path: /etc/updatedb.conf
-            type: FileOrCreate
-          name: updatedb-conf
-        - hostPath:
-            path: /etc/updatedb.conf.backup
-            type: FileOrCreate
-          name: updatedb-conf-bak
 {{- end }}

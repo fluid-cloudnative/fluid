@@ -35,10 +35,12 @@ spec:
 {{ toYaml .Values.runtime.thin.tolerations | indent 6 }}
       {{- end }}
       #hostNetwork: true
+      {{- include "fluid.controlplane.podSecurityContext" . | nindent 6 }}
       containers:
       - image: {{ include "fluid.controlplane.imageTransform" (list .Values.runtime.thin.controller.imagePrefix .Values.runtime.thin.controller.imageName .Values.runtime.thin.controller.imageTag . ) }}
         imagePullPolicy: IfNotPresent
         name: manager
+        {{- include "fluid.controlplane.containerSecurityContext" . | nindent 8 }}
         args:
           - --development=false
           - --pprof-addr=:6060
@@ -54,6 +56,7 @@ spec:
           {{- end }}
         command: ["thinruntime-controller", "start"]
         env:
+          {{- include "fluid.controllers.envs.writableDirectories" . | nindent 10 }}
           {{- if .Values.runtime.mountRoot }}
           - name: MOUNT_ROOT
             value: {{ .Values.runtime.mountRoot | quote }}
@@ -80,4 +83,8 @@ spec:
             protocol: TCP
         resources:
           {{- include "fluid.controlplane.resources" (list $ .Values.runtime.thin.resources) | nindent 10 }}
+        volumeMounts:
+          {{- include "fluid.controlplane.tmpVolumeMount" . | nindent 10 }}
+      volumes:
+        {{- include "fluid.controlplane.tmpVolume" . | nindent 8 }}
       terminationGracePeriodSeconds: 10

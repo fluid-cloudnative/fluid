@@ -57,7 +57,7 @@ func buildPathList(pathList map[string]bool) (targetPath map[string]bool) {
 		if filepath.Base(name) == name {
 			path, err := exec.LookPath(name)
 			if err != nil {
-				log.Info("Failed to find path %s due to %v", path, err)
+				log.Info("Failed to find path", "name", name, "error", err)
 			} else {
 				targetPath[path] = enabled
 			}
