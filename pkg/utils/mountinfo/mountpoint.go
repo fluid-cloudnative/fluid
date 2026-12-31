@@ -62,17 +62,22 @@ func getGlobalMounts(mountByPath map[string]*Mount) (globalMountByName map[strin
 		return nil, err
 	}
 
+	// mountRoot may have several path components (e.g. /var/lib/fluid), so parse the path relative to it.
+	mountRootPrefix := path.Clean(mountRoot) + "/"
 	for k, v := range mountByPath {
-		if strings.Contains(k, mountRoot) {
-			fields := strings.Split(k, "/")
-			if len(fields) < 6 {
-				continue
-			}
-			// fluid global mount path is: /{rootPath}/{runtimeType}/{namespace}/{datasetName}/{runtimeTypeFuse}
-			namespace, datasetName := fields[3], fields[4]
-			namespacedName := fmt.Sprintf("%s-%s", namespace, datasetName)
-			globalMountByName[namespacedName] = v
+		relPath, found := strings.CutPrefix(k, mountRootPrefix)
+		if !found {
+			continue
 		}
+		// fluid global mount path is: /{rootPath}/{runtimeType}/{namespace}/{datasetName}/{runtimeTypeFuse}
+		// Mounts below the FUSE directory (e.g. thin-fuse/<name>) are not global mounts, so require exactly 4 components.
+		fields := strings.Split(relPath, "/")
+		if len(fields) != 4 {
+			continue
+		}
+		namespace, datasetName := fields[1], fields[2]
+		namespacedName := fmt.Sprintf("%s-%s", namespace, datasetName)
+		globalMountByName[namespacedName] = v
 	}
 	return
 }
