@@ -299,6 +299,26 @@ var _ = Describe("CronStatusHandler", func() {
 		Expect(opStatus.Phase).To(Equal(common.PhasePending))
 	})
 
+	It("keeps the current status when a job exists before the cronjob is first scheduled", func() {
+		mockCronDataload.Status.Phase = common.PhaseExecuting
+		mockCronJob.Status = batchv1.CronJobStatus{}
+		job := batchv1.Job{
+			ObjectMeta: v1.ObjectMeta{
+				Name:              "manual-run",
+				Namespace:         defaultNamespace,
+				Labels:            map[string]string{"cronjob": loaderJobName},
+				CreationTimestamp: lastScheduleTime,
+			},
+		}
+		client := fake.NewFakeClientWithScheme(testScheme, &mockCronDataload, &mockCronJob, &job)
+		handler := &CronStatusHandler{Client: client, dataLoad: &mockCronDataload}
+		ctx := cruntime.ReconcileRequestContext{Log: fake.NullLogger()}
+
+		opStatus, err := handler.GetOperationStatus(ctx, &mockCronDataload.Status)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(opStatus).To(Equal(&mockCronDataload.Status))
+	})
+
 	It("returns status with timestamps when no current job matches schedule time", func() {
 		// no jobs in the fake client that match lastScheduleTime
 		client := fake.NewFakeClientWithScheme(testScheme, &mockCronDataload, &mockCronJob)

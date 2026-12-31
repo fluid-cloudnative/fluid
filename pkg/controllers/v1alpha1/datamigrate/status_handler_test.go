@@ -314,6 +314,30 @@ var _ = Describe("CronStatusHandler", func() {
 			Expect(opStatus.Phase).To(Equal(common.PhasePending))
 		})
 
+		It("should keep the current status when a job exists before the cronjob is first scheduled", func() {
+			mockCronDataMigrate.Status.Phase = common.PhaseExecuting
+			mockCronJob.Status = batchv1.CronJobStatus{}
+			mockJob := batchv1.Job{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "manual-run",
+					Namespace: "default",
+					Labels: map[string]string{
+						"cronjob": "test-migrate-migrate",
+					},
+					CreationTimestamp: lastScheduleTime,
+				},
+			}
+
+			fakeClient := fake.NewFakeClientWithScheme(testScheme, &mockCronDataMigrate, &mockCronJob, &mockJob)
+			handler := &CronStatusHandler{Client: fakeClient, dataMigrate: &mockCronDataMigrate}
+			ctx := cruntime.ReconcileRequestContext{Log: fake.NullLogger()}
+
+			opStatus, err := handler.GetOperationStatus(ctx, &mockCronDataMigrate.Status)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(opStatus).To(Equal(&mockCronDataMigrate.Status))
+		})
+
 		It("should return PhaseFailed when cron job's latest job failed", func() {
 			mockFailedCronJob := batchv1.Job{
 				ObjectMeta: v1.ObjectMeta{
