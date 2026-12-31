@@ -110,7 +110,11 @@ func (s *Injector) injectCheckMountReadyScript(podSpecs *mutator.MutatingPodSpec
 
 		initContainers[ci].VolumeMounts = append(initContainers[ci].VolumeMounts, volumeMountToAdd)
 		if utils.AppContainerPostStartInjectEnabled(objMeta.Labels) {
-			if initContainers[ci].Lifecycle != nil && initContainers[ci].Lifecycle.PostStart != nil {
+			restartPolicy := initContainers[ci].RestartPolicy
+			if restartPolicy == nil || *restartPolicy != corev1.ContainerRestartPolicyAlways {
+				// the API server rejects lifecycle hooks on init containers without restartPolicy=Always
+				s.log.Info("init container is not a sidecar container, skip post start injection", "container name", initContainers[ci].Name)
+			} else if initContainers[ci].Lifecycle != nil && initContainers[ci].Lifecycle.PostStart != nil {
 				s.log.Info("container already has post start lifecycle, skip injection", "container name", initContainers[ci].Name)
 			} else {
 				if initContainers[ci].Lifecycle == nil {
