@@ -189,6 +189,57 @@ var _ = Describe("buildFilePrefetcherConfig", func() {
 		})
 	})
 
+	Context("when the extra envs values contain '=' and repeated spaces", func() {
+		BeforeEach(func() {
+			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = "  TOKEN=abc==  QUERY=a=1&b=2\tEMPTY=  "
+		})
+
+		It("should keep the full values", func() {
+			config, err := prefetcher.buildFilePrefetcherConfig(pod, runtimeInfos)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(config.ExtraEnvs).To(HaveKeyWithValue("TOKEN", "abc=="))
+			Expect(config.ExtraEnvs).To(HaveKeyWithValue("QUERY", "a=1&b=2"))
+			Expect(config.ExtraEnvs).To(HaveKeyWithValue("EMPTY", ""))
+		})
+	})
+
+	Context("when the extra envs annotation has an empty key", func() {
+		BeforeEach(func() {
+			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = "=VALUE1"
+		})
+
+		It("should return an error", func() {
+			_, err := prefetcher.buildFilePrefetcherConfig(pod, runtimeInfos)
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
+	Context("when the extra envs annotation has a duplicate key", func() {
+		BeforeEach(func() {
+			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = "KEY1=VALUE1 KEY1=VALUE2"
+		})
+
+		It("should return an error instead of overwriting", func() {
+			_, err := prefetcher.buildFilePrefetcherConfig(pod, runtimeInfos)
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
+	Context("when the extra envs annotation overrides a built-in env var", func() {
+		BeforeEach(func() {
+			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"
+			pod.Annotations[AnnotationFilePrefetcherExtraEnvs] = "FILE_PREFETCHER_TIMEOUT_SECONDS=5"
+		})
+
+		It("should return an error", func() {
+			_, err := prefetcher.buildFilePrefetcherConfig(pod, runtimeInfos)
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
 	Context("when the async prefetch annotation has an invalid value", func() {
 		BeforeEach(func() {
 			pod.Annotations[AnnotationFilePrefetcherImage] = "test-image"

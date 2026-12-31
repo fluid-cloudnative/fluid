@@ -144,18 +144,26 @@ func (p *FilePrefetcher) buildFilePrefetcherConfig(pod *corev1.Pod, runtimeInfos
 	}
 
 	extraEnvs := map[string]string{}
-	// extraEnvsStr takes the format like: '<key1>=<value1> <key2>=<value2> <key3>=<value3>'
+	// extraEnvsStr takes the format like: '<key1>=<value1> <key2>=<value2> <key3>=<value3>'.
+	// Values may contain '='. Duplicate keys and the built-in env keys are rejected
+	// instead of silently overriding an earlier or built-in value.
 	extraEnvsStr := defaultFn(pod.Annotations, AnnotationFilePrefetcherExtraEnvs, "")
-	if len(extraEnvsStr) > 0 {
-		keyValuePairs := strings.Split(extraEnvsStr, " ")
-		for _, keyValuePair := range keyValuePairs {
-			kvSlice := strings.Split(keyValuePair, "=")
-			if len(kvSlice) != 2 {
-				err = fmt.Errorf("file prefetcher's extra envs is required to be '<key1>=<value1> <key2>=<value2> <key3>=<value3>', but found unexpected key-value pair: %s", keyValuePair)
-				return
-			}
-			extraEnvs[kvSlice[0]] = kvSlice[1]
+	for _, keyValuePair := range strings.Fields(extraEnvsStr) {
+		kvSlice := strings.SplitN(keyValuePair, "=", 2)
+		if len(kvSlice) != 2 || len(kvSlice[0]) == 0 {
+			err = fmt.Errorf("file prefetcher's extra envs is required to be '<key1>=<value1> <key2>=<value2> <key3>=<value3>', but found unexpected key-value pair: %s", keyValuePair)
+			return
 		}
+		switch kvSlice[0] {
+		case envKeyFilePrefetcherFileList, envKeyFilePrefetcherAsyncPrefetch, envKeyFilePrefetcherTimeoutSeconds:
+			err = fmt.Errorf("file prefetcher's extra envs must not override the built-in env var: %s", kvSlice[0])
+			return
+		}
+		if _, exists := extraEnvs[kvSlice[0]]; exists {
+			err = fmt.Errorf("file prefetcher's extra envs contains a duplicate key: %s", kvSlice[0])
+			return
+		}
+		extraEnvs[kvSlice[0]] = kvSlice[1]
 	}
 	config.ExtraEnvs = extraEnvs
 
