@@ -557,6 +557,68 @@ func Test_genDataLoadValue(t *testing.T) {
 	}
 }
 
+func Test_genDataLoadValue_targetPaths(t *testing.T) {
+	mounts := []datav1alpha1.Mount{
+		{Name: "bge-base", MountPoint: "oss://bucket/bge-base"},
+		{Name: "bge-reranker", MountPoint: "pvc://models/bge-reranker", Path: "/reranker"},
+	}
+
+	testCases := map[string]struct {
+		mounts []datav1alpha1.Mount
+		target []datav1alpha1.TargetPath
+		want   []cdataload.TargetPath
+	}{
+		"no target loads every mount": {
+			mounts: mounts,
+			want: []cdataload.TargetPath{
+				{Path: "/bge-base"},
+				{Path: "/reranker", FluidNative: true},
+			},
+		},
+		"no target with a mount on the root path": {
+			mounts: []datav1alpha1.Mount{{Name: "spark", MountPoint: "oss://bucket/spark", Path: "/"}},
+			want:   []cdataload.TargetPath{{Path: "/"}},
+		},
+		"no target and no mounts": {
+			want: []cdataload.TargetPath{},
+		},
+		"explicit target is kept": {
+			mounts: mounts,
+			target: []datav1alpha1.TargetPath{{Path: "/bge-base/config", Replicas: 2}},
+			want:   []cdataload.TargetPath{{Path: "/bge-base/config", Replicas: 2}},
+		},
+	}
+
+	engine := JindoCacheEngine{
+		namespace: "fluid",
+		name:      "test",
+		Log:       fake.NullLogger(),
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			dataset := &datav1alpha1.Dataset{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-dataset", Namespace: "fluid"},
+				Spec:       datav1alpha1.DatasetSpec{Mounts: tc.mounts},
+			}
+			dataload := &datav1alpha1.DataLoad{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-dataload", Namespace: "fluid"},
+				Spec: datav1alpha1.DataLoadSpec{
+					Dataset: datav1alpha1.TargetDataset{Name: "test-dataset", Namespace: "fluid"},
+					Target:  tc.target,
+				},
+			}
+
+			got, err := engine.genDataLoadValue("fluid:v0.0.1", &datav1alpha1.JindoRuntime{}, dataset, dataload)
+			if err != nil {
+				t.Fatalf("genDataLoadValue() error = %v", err)
+			}
+			if !reflect.DeepEqual(got.DataLoadInfo.TargetPaths, tc.want) {
+				t.Errorf("TargetPaths = %+v, want %+v", got.DataLoadInfo.TargetPaths, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateDataLoadValueFileWithRuntimeHDD(t *testing.T) {
 	datasetInputs := []datav1alpha1.Dataset{
 		{
