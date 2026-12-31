@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-var envVarRegex *regexp.Regexp
+var envVarRegex = regexp.MustCompile("^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 func GetEnvByKey(k string) (string, error) {
 	if v, ok := os.LookupEnv(k); ok {
@@ -94,12 +94,6 @@ func GetStringValueFromEnv(key string, defaultValue string) (value string) {
 }
 
 func CheckValidateEnvName(key string) (err error) {
-	if envVarRegex == nil {
-		envVarRegex, err = regexp.Compile("^[a-zA-Z_][a-zA-Z0-9_]*$")
-		if err != nil {
-			return
-		}
-	}
 	if !envVarRegex.MatchString(key) {
 		err = fmt.Errorf("%s is not a valid Linux environment variable name", key)
 	}
