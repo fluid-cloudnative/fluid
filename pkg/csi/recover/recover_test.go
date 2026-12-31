@@ -374,7 +374,7 @@ var _ = Describe("FuseRecover", func() {
 		})
 
 		Context("when mount fails", func() {
-			It("should return without error but log the failure", func() {
+			It("should return the mount error to the caller", func() {
 				fakeMounter := &mount.FakeMounter{}
 				r := FuseRecover{SafeFormatAndMount: mount.SafeFormatAndMount{
 					Interface: fakeMounter,
@@ -394,7 +394,8 @@ var _ = Describe("FuseRecover", func() {
 				defer patch1.Reset()
 
 				err := r.recoverBrokenMount(point)
-				Expect(err).NotTo(HaveOccurred())
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("mount failed"))
 			})
 		})
 	})
@@ -930,6 +931,55 @@ var _ = Describe("FuseRecover", func() {
 
 				r.doRecover(point)
 				Expect(unmountCalled).To(BeTrue())
+			})
+		})
+
+		Context("when the recovery bind mount fails", func() {
+			It("should record FuseRecoverFailed instead of FuseRecoverSucceed", func() {
+				fakeMounter := &mount.FakeMounter{}
+				recorder := record.NewFakeRecorder(10)
+				r = &FuseRecover{
+					SafeFormatAndMount: mount.SafeFormatAndMount{
+						Interface: fakeMounter,
+					},
+					KubeClient:              fakeClient,
+					ApiReader:               fakeClient,
+					Recorder:                recorder,
+					recoverWarningThreshold: 50,
+					locks:                   utils.NewVolumeLocks(),
+				}
+
+				point := mountinfo.MountPoint{
+					SourcePath:            "/test/source",
+					MountPath:             "/test/path",
+					FilesystemType:        "test",
+					ReadOnly:              false,
+					Count:                 1,
+					NamespacedDatasetName: "default-jfsdemo",
+				}
+
+				patch1 := ApplyPrivateMethod(r, "shouldRecover", func(mountPath string) (bool, error) {
+					return true, nil
+				})
+				defer patch1.Reset()
+
+				patch2 := ApplyFunc(volume.GetNamespacedNameByVolumeId, func(client client.Reader, volumeId string) (namespace, name string, err error) {
+					return "default", "jfsdemo", nil
+				})
+				defer patch2.Reset()
+
+				patch3 := ApplyMethod(reflect.TypeOf(fakeMounter), "Mount", func(_ *mount.FakeMounter, source string, target string, fstype string, options []string) error {
+					return fmt.Errorf("mount failed")
+				})
+				defer patch3.Reset()
+
+				r.doRecover(point)
+
+				Expect(recorder.Events).To(HaveLen(1))
+				event := <-recorder.Events
+				Expect(event).To(ContainSubstring(corev1.EventTypeWarning))
+				Expect(event).To(ContainSubstring(common.FuseRecoverFailed))
+				Expect(event).NotTo(ContainSubstring(common.FuseRecoverSucceed))
 			})
 		})
 	})
