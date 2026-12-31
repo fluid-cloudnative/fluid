@@ -149,8 +149,18 @@ func (e *JindoCacheEngine) genDataLoadValue(image string, runtime *datav1alpha1.
 		dataloadInfo.SchedulerName = dataload.Spec.SchedulerName
 	}
 
+	targets := dataload.Spec.Target
+	if len(targets) == 0 {
+		// The chart defaults to "/", which JindoCache can't load when the mounts are below it, so load each mount.
+		for _, mount := range targetDataset.Spec.Mounts {
+			targets = append(targets, datav1alpha1.TargetPath{
+				Path: utils.UFSPathBuilder{}.GenUFSPathInUnifiedNamespace(mount),
+			})
+		}
+	}
+
 	targetPaths := []cdataload.TargetPath{}
-	for _, target := range dataload.Spec.Target {
+	for _, target := range targets {
 		fluidNative := utils.IsTargetPathUnderFluidNativeMounts(target.Path, *targetDataset)
 		targetPaths = append(targetPaths, cdataload.TargetPath{
 			Path:        target.Path,
