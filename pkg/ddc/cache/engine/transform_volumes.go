@@ -18,6 +18,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 
 	datav1alpha1 "github.com/fluid-cloudnative/fluid/api/v1alpha1"
 	"github.com/fluid-cloudnative/fluid/pkg/common"
@@ -144,6 +145,13 @@ func (e *CacheEngine) transformEncryptOptionsToComponentVolumes(dataset *datav1a
 			return
 		}
 		volName := getSecretVolumeName(secretName)
+		// Distinct secrets can still map to the same name, since long and dotted
+		// names keep only a short hash of the secret name. Pick another name in
+		// that case, so that one secret never silently replaces another.
+		for attempt := 1; secretVolumeNameTakenByOtherSecret(podSpec.Volumes, volName, secretName); attempt++ {
+			volName = hashedSecretVolumeName(dottedSecretVolumeNamePrefix,
+				strings.ReplaceAll(secretName, ".", "-"), fmt.Sprintf("%s#%d", secretName, attempt))
+		}
 		volumeToAdd := corev1.Volume{
 			Name: volName,
 			VolumeSource: corev1.VolumeSource{
@@ -229,4 +237,15 @@ func (e *CacheEngine) transformRuntimeSpecVolumes(volumes []corev1.Volume, volum
 	}
 
 	return nil
+}
+
+// secretVolumeNameTakenByOtherSecret reports whether volumes already has a volume
+// called name that is not the volume of the given secret.
+func secretVolumeNameTakenByOtherSecret(volumes []corev1.Volume, name string, secretName string) bool {
+	for _, v := range volumes {
+		if v.Name == name {
+			return v.Secret == nil || v.Secret.SecretName != secretName
+		}
+	}
+	return false
 }

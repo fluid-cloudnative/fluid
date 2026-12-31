@@ -17,6 +17,8 @@ limitations under the License.
 package engine
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -190,6 +192,47 @@ var _ = Describe("getSecretVolumeName Tests", Label("pkg.ddc.cache.engine.util_t
 				// Both should be valid length
 				Expect(len(result1)).To(Equal(validation.DNS1035LabelMaxLength))
 				Expect(len(result2)).To(Equal(validation.DNS1035LabelMaxLength))
+			})
+		})
+
+		Context("when secret name contains dots", func() {
+			// Secret names are DNS-1123 subdomains and may contain dots, but a
+			// pod volume name must be a DNS-1123 label, which may not.
+			It("should generate a valid volume name", func() {
+				for _, secretName := range []string{
+					"s3.credentials",
+					"minio.example.com",
+					strings.Repeat("a.", 40) + "b",
+				} {
+					result := getSecretVolumeName(secretName)
+					Expect(validation.IsDNS1123Label(result)).To(BeEmpty(),
+						"invalid volume name %q for secret %q", result, secretName)
+					Expect(result).To(HavePrefix(dottedSecretVolumeNamePrefix))
+					Expect(result).NotTo(HavePrefix(secretVolumeNamePrefix))
+				}
+			})
+
+			It("should not collide with any dot-free secret name", func() {
+				dotted := getSecretVolumeName("s3.credentials")
+				// The dash-separated name, and a dot-free name equal to the
+				// sanitized dotted name plus its hash suffix.
+				Expect(dotted).NotTo(Equal(getSecretVolumeName("s3-credentials")))
+				Expect(dotted).NotTo(Equal(getSecretVolumeName(strings.TrimPrefix(dotted, dottedSecretVolumeNamePrefix))))
+			})
+
+			It("should not collide between dotted names with the same sanitized text", func() {
+				Expect(getSecretVolumeName("a.b-c")).NotTo(Equal(getSecretVolumeName("a-b.c")))
+			})
+
+			It("should keep names without dots unchanged", func() {
+				Expect(getSecretVolumeName("s3-credentials")).To(Equal(secretVolumeNamePrefix + "s3-credentials"))
+			})
+
+			It("should keep the already-valid name of a long secret whose dots are truncated away", func() {
+				secretName := strings.Repeat("a", 60) + ".b"
+				hash := sha256.Sum256([]byte(secretName))
+				expected := secretVolumeNamePrefix + strings.Repeat("a", truncatedSecretMaxLength) + hex.EncodeToString(hash[:])[:hashSuffixLength]
+				Expect(getSecretVolumeName(secretName)).To(Equal(expected))
 			})
 		})
 	})
