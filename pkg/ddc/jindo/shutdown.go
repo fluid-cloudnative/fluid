@@ -17,6 +17,7 @@ limitations under the License.
 package jindo
 
 import (
+	"github.com/fluid-cloudnative/fluid/pkg/ddc/base"
 	"github.com/fluid-cloudnative/fluid/pkg/ddc/base/portallocator"
 	"github.com/fluid-cloudnative/fluid/pkg/utils/dataset/lifecycle"
 	"github.com/pkg/errors"
@@ -37,6 +38,10 @@ func (e *JindoEngine) Shutdown() (err error) {
 				"retry times", e.retryShutdown)
 			return
 		}
+	}
+
+	if e.MetadataSyncDoneCh != nil {
+		base.SafeClose(e.MetadataSyncDoneCh)
 	}
 
 	err = e.destroyWorkers()
