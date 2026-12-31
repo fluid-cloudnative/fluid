@@ -33,9 +33,12 @@ func RandomReplacePrefix(input string, l int) (output string) {
 	return
 }
 
-// ReplacePrefix replaces the  input with suffix string
+// ReplacePrefix replaces the first len(suffix)+1 bytes of input with suffix
+// and "-". When no bytes of input are left after them, it returns suffix
+// alone, so it never slices past the end of input and does not add a
+// trailing "-" separator.
 func ReplacePrefix(input, suffix string) (output string) {
-	if len(input)+1 <= len(suffix) {
+	if len(input) <= len(suffix)+1 {
 		output = suffix
 	} else {
 		output = suffix + "-" + input[len(suffix)+1:]

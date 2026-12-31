@@ -130,12 +130,49 @@ func TestReplacePrefix(t *testing.T) {
 			replace: "efg",
 			want:    "efg-ef",
 		},
+		"input as long as the prefix": {
+			input:   "abc-0",
+			replace: "fluid",
+			want:    "fluid",
+		},
+		"input one byte longer than the prefix": {
+			input:   "abcd-0",
+			replace: "fluid",
+			want:    "fluid",
+		},
+		"input as long as a retry prefix": {
+			input:   "abcdefg-0",
+			replace: "fluid-x1z",
+			want:    "fluid-x1z",
+		},
+		"input one byte longer than a retry prefix": {
+			input:   "abcdefgh-0",
+			replace: "fluid-x1z",
+			want:    "fluid-x1z",
+		},
+		"first preserved byte after the prefix": {
+			input:   "abcde-0",
+			replace: "fluid",
+			want:    "fluid-0",
+		},
+		"first preserved byte after a retry prefix": {
+			input:   "abcdefghi-0",
+			replace: "fluid-x1z",
+			want:    "fluid-x1z-0",
+		},
+		"volume name longer than the prefix": {
+			input:   "data-vol-0",
+			replace: "fluid",
+			want:    "fluid-ol-0",
+		},
 	}
 
 	for k, item := range testCases {
-		got := ReplacePrefix(item.input, item.replace)
-		if item.want != got {
-			t.Errorf("%s check failure,want is:%s,got:%s", k, item.want, got)
-		}
+		t.Run(k, func(t *testing.T) {
+			got := ReplacePrefix(item.input, item.replace)
+			if item.want != got {
+				t.Errorf("%s check failure,want is:%s,got:%s", k, item.want, got)
+			}
+		})
 	}
 }
