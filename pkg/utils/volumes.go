@@ -155,16 +155,16 @@ func GetVolumesDifference(baseVolumes, volumesToExclude []corev1.Volume) []corev
 	return retVolumes
 }
 
-// GetVolumeMountsDifference calculates the difference between two volume slices,
+// GetVolumeMountsDifference calculates the difference between two volumeMount slices,
 // returning volumeMounts that exist in the baseVolumeMounts slice but not in the volumeMountsToExclude slice.
 func GetVolumeMountsDifference(baseVolumeMounts, volumeMountsToExclude []corev1.VolumeMount) []corev1.VolumeMount {
 	retVolumeMounts := make([]corev1.VolumeMount, 0)
 	volumeMountsRecord := make(map[string]bool)
 	for _, v := range volumeMountsToExclude {
-		volumeMountsRecord[v.Name] = true
+		volumeMountsRecord[v.MountPath] = true
 	}
 	for _, v := range baseVolumeMounts {
-		if !volumeMountsRecord[v.Name] {
+		if !volumeMountsRecord[v.MountPath] {
 			retVolumeMounts = append(retVolumeMounts, v)
 		}
 	}

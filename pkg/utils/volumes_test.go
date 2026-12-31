@@ -453,10 +453,13 @@ var _ = Describe("GetVolumesDifference", func() {
 })
 
 var _ = Describe("GetVolumeMountsDifference", func() {
-	volumeMount1 := corev1.VolumeMount{Name: "volumeMount1"}
-	volumeMount2 := corev1.VolumeMount{Name: "volumeMount2"}
-	volumeMount3 := corev1.VolumeMount{Name: "volumeMount3"}
-	volumeMount4 := corev1.VolumeMount{Name: "volumeMount4"}
+	volumeMount1 := corev1.VolumeMount{Name: "volumeMount1", MountPath: "/mnt/1"}
+	volumeMount2 := corev1.VolumeMount{Name: "volumeMount2", MountPath: "/mnt/2"}
+	volumeMount3 := corev1.VolumeMount{Name: "volumeMount3", MountPath: "/mnt/3"}
+	volumeMount4 := corev1.VolumeMount{Name: "volumeMount4", MountPath: "/mnt/4"}
+	volumeMount5A := corev1.VolumeMount{Name: "volumeMount5", MountPath: "/mnt/5A", SubPath: "A"}
+	volumeMount5AReadOnly := corev1.VolumeMount{Name: "volumeMount5", MountPath: "/mnt/5A", SubPath: "A", ReadOnly: true}
+	volumeMount5B := corev1.VolumeMount{Name: "volumeMount5", MountPath: "/mnt/5B", SubPath: "B"}
 
 	DescribeTable("should get volume mounts difference",
 		func(base []corev1.VolumeMount, filter []corev1.VolumeMount, expected []corev1.VolumeMount) {
@@ -497,6 +500,16 @@ var _ = Describe("GetVolumeMountsDifference", func() {
 			[]corev1.VolumeMount{volumeMount1, volumeMount2, volumeMount3},
 			[]corev1.VolumeMount{volumeMount2, volumeMount4},
 			[]corev1.VolumeMount{volumeMount1, volumeMount3},
+		),
+		Entry("same_volume_name_different_mount_path_preserves_sibling",
+			[]corev1.VolumeMount{volumeMount5A, volumeMount5B},
+			[]corev1.VolumeMount{volumeMount5A},
+			[]corev1.VolumeMount{volumeMount5B},
+		),
+		Entry("same_mount_path_different_readonly_excludes_old_mount",
+			[]corev1.VolumeMount{volumeMount5AReadOnly, volumeMount5B},
+			[]corev1.VolumeMount{volumeMount5A},
+			[]corev1.VolumeMount{volumeMount5B},
 		),
 	)
 })

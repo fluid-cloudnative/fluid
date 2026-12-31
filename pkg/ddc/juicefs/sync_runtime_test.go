@@ -1862,6 +1862,35 @@ var _ = Describe("JuiceFSEngine.checkAndSetFuseChanges()", func() {
 						}
 					})
 				}
+
+				It("should preserve sibling volume mount sharing the same volume name", func() {
+					sibling := corev1.VolumeMount{
+						Name:      "test-volume",
+						MountPath: "/sibling",
+						SubPath:   "b",
+					}
+					fuseToUpdate.Spec.Template.Spec.Containers[0].VolumeMounts = append(
+						fuseToUpdate.Spec.Template.Spec.Containers[0].VolumeMounts,
+						sibling,
+					)
+					latestValue.Fuse.VolumeMounts = []corev1.VolumeMount{
+						{
+							Name:      "test-volume",
+							MountPath: "/test",
+							ReadOnly:  true,
+						},
+					}
+
+					changed, _ := engine.checkAndSetFuseChanges(currentValue, latestValue, runtime, fuseToUpdate)
+					Expect(changed).To(BeTrue())
+					Expect(fuseToUpdate.Spec.Template.Spec.Containers[0].VolumeMounts).To(ContainElements(
+						corev1.VolumeMount{Name: "helm-volume", MountPath: "/test_helm"},
+						sibling,
+						corev1.VolumeMount{Name: "test-volume", MountPath: "/test", ReadOnly: true},
+					))
+					Expect(fuseToUpdate.Spec.Template.Spec.Containers[0].VolumeMounts).To(HaveLen(3))
+				})
+
 			})
 
 			Context("detect image changes", func() {
