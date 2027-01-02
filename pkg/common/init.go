@@ -26,18 +26,18 @@ const (
 
 // The InitContainer to init the users for other Containers
 type InitUsers struct {
-	ImageInfo      `yaml:",inline"`
-	EnvUsers       string `yaml:"envUsers"`
-	Dir            string `yaml:"dir"`
-	Enabled        bool   `yaml:"enabled,omitempty"`
-	EnvTieredPaths string `yaml:"envTieredPaths"`
+	ImageInfo      `json:",inline" yaml:",inline"`
+	EnvUsers       string `json:"envUsers" yaml:"envUsers"`
+	Dir            string `json:"dir" yaml:"dir"`
+	Enabled        bool   `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	EnvTieredPaths string `json:"envTieredPaths" yaml:"envTieredPaths"`
 }
 
 // InitPortCheck defines a init container reports port status usage
 type InitPortCheck struct {
-	ImageInfo    `yaml:",inline"`
-	Enabled      bool   `yaml:"enabled,omitempty"`
-	PortsToCheck string `yaml:"portsToCheck,omitempty"`
+	ImageInfo    `json:",inline" yaml:",inline"`
+	Enabled      bool   `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	PortsToCheck string `json:"portsToCheck,omitempty" yaml:"portsToCheck,omitempty"`
 }
 
 func PortCheckEnabled() bool {
